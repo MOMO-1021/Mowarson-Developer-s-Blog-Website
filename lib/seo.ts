@@ -16,7 +16,10 @@ export const siteDescription =
 export const author = {
   "@type": "Person",
   name: "Mowarson",
-  url: "https://mowarsondeveloper.netlify.app/",
+  jobTitle: "Professional SEO Web Developer",
+  description:
+    "I am a Professional SEO Web Developer who makes SEO-Optimized websites to boost Online Visibility and Trust for Ambitious Startups & Businesses.",
+  url: "https://mowarsondeveloper.netlify.app/about.html",
   sameAs: [
     "https://www.linkedin.com/in/mowarson-developer-298404302/",
     "https://www.instagram.com/mowarson_developer/",

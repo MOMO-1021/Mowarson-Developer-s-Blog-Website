@@ -142,6 +142,29 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             <div className="post-content">
               <ArticleMarkdown content={post.body} />
             </div>
+            <section className="author-box" aria-label="About the author">
+              <Image
+                src="/assets/mowarson.jpg"
+                alt="Mowarson"
+                width={58}
+                height={58}
+              />
+              <div>
+                <h2>About Mowarson</h2>
+                <p>
+                  I am a Professional SEO Web Developer who makes SEO-Optimized
+                  websites to boost Online Visibility and Trust for Ambitious
+                  Startups &amp; Businesses.
+                </p>
+                <a
+                  href="https://mowarsondeveloper.netlify.app/about.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  More about Mowarson <span aria-hidden="true">↗</span>
+                </a>
+              </div>
+            </section>
             <ArticleComments slug={post.slug} />
             <ArticleShare title={post.title} />
             <div className="post-end">

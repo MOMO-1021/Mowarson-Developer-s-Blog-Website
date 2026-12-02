@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArticleBrowser, type ArticleCardData } from "./components/article-browser";
 import { SiteFooter } from "./components/site-footer";
@@ -59,6 +60,33 @@ export default async function HomePage() {
                 Explore the articles
               </Link>
             </div>
+            <aside className="hero-note" aria-label="About the author">
+              <div className="author-lockup">
+                <Image
+                  src="/assets/mowarson.jpg"
+                  alt="Mowarson"
+                  width={56}
+                  height={56}
+                  priority
+                />
+                <div>
+                  <strong>Mowarson</strong>
+                  <span>Professional SEO Web Developer</span>
+                </div>
+              </div>
+              <p>
+                I am a Professional SEO Web Developer who makes SEO-Optimized
+                websites to boost Online Visibility and Trust for Ambitious
+                Startups &amp; Businesses.
+              </p>
+              <a
+                href="https://mowarsondeveloper.netlify.app/about.html"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                More about me <span aria-hidden="true">→</span>
+              </a>
+            </aside>
           </div>
         </section>
         <section className="article-section container" id="articles">
