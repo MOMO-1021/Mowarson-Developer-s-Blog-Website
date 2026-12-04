@@ -2,6 +2,7 @@
 
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useCallback, useEffect, useState } from "react";
+import { getVideoEmbedUrl } from "@/lib/article-media";
 import {
   CATEGORY_META,
   FORMAT_LABELS,
@@ -73,6 +74,10 @@ export default function AdminPage() {
   const [editing, setEditing] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [editorPreview, setEditorPreview] = useState(false);
+  const [imageAlt, setImageAlt] = useState("");
+  const [videoUrl, setVideoUrl] = useState("");
+  const [videoTitle, setVideoTitle] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [loadingPosts, setLoadingPosts] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
@@ -106,6 +111,9 @@ export default function AdminPage() {
     setPost(emptyPost());
     setEditing(false);
     setShowEditor(true);
+    setImageAlt("");
+    setVideoUrl("");
+    setVideoTitle("");
     setMessage("");
     setError("");
   }
@@ -114,6 +122,9 @@ export default function AdminPage() {
     setPost({ ...selected });
     setEditing(true);
     setShowEditor(true);
+    setImageAlt("");
+    setVideoUrl("");
+    setVideoTitle("");
     setMessage("");
     setError("");
   }
@@ -146,6 +157,66 @@ export default function AdminPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  function appendToArticle(markdown: string) {
+    setPost((current) => ({
+      ...current,
+      body: `${current.body.trimEnd()}\n\n${markdown}\n`,
+    }));
+  }
+
+  async function uploadImage(file: File) {
+    if (!post.slug) {
+      setError("Enter an article title and URL before uploading an image.");
+      return;
+    }
+    if (!imageAlt.trim()) {
+      setError("Add a short image description before uploading.");
+      return;
+    }
+
+    setUploadingImage(true);
+    setError("");
+    setMessage("");
+    try {
+      const formData = new FormData();
+      formData.set("slug", post.slug);
+      formData.set("file", file);
+      const response = await fetch("/api/admin/media", { method: "POST", body: formData });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "The image could not be uploaded.");
+      }
+      const safeAlt = imageAlt
+        .trim()
+        .replace(/\\/g, "\\\\")
+        .replace(/\[/g, "\\[")
+        .replace(/\]/g, "\\]");
+      appendToArticle(`![${safeAlt}](${result.url})`);
+      setMessage("Image uploaded and added to your article.");
+      setImageAlt("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The image could not be uploaded.");
+    } finally {
+      setUploadingImage(false);
+    }
+  }
+
+  function insertVideo() {
+    if (!getVideoEmbedUrl(videoUrl)) {
+      setError("Enter a valid YouTube or Vimeo video URL.");
+      return;
+    }
+    const block = `\`\`\`video\n${JSON.stringify({
+      url: videoUrl.trim(),
+      ...(videoTitle.trim() ? { title: videoTitle.trim() } : {}),
+    }, null, 2)}\n\`\`\``;
+    appendToArticle(block);
+    setVideoUrl("");
+    setVideoTitle("");
+    setError("");
+    setMessage("Video embed added to your article.");
   }
 
   async function deletePost(selected: AdminPost) {
@@ -467,6 +538,62 @@ export default function AdminPage() {
                   </button>
                 </div>
                 <div className="editor-toolbar-group">
+                  <label className="media-input-label">
+                    Image description
+                    <input
+                      value={imageAlt}
+                      maxLength={200}
+                      placeholder="Describe the image"
+                      onChange={(event) => setImageAlt(event.target.value)}
+                    />
+                  </label>
+                  <label
+                    className={`kb-chip media-upload-label${uploadingImage || !post.slug || !imageAlt.trim() ? " is-disabled" : ""}`}
+                  >
+                    {uploadingImage ? "Uploading image…" : "Upload photo"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      disabled={uploadingImage || !post.slug || !imageAlt.trim()}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (file) void uploadImage(file);
+                      }}
+                    />
+                  </label>
+                  <span className="media-help">JPEG, PNG, WebP, or GIF; max 8 MB</span>
+                </div>
+                <div className="editor-toolbar-group">
+                  <label className="media-input-label">
+                    YouTube or Vimeo URL
+                    <input
+                      type="url"
+                      value={videoUrl}
+                      placeholder="https://youtu.be/…"
+                      onChange={(event) => setVideoUrl(event.target.value)}
+                    />
+                  </label>
+                  <label className="media-input-label">
+                    Video title (optional)
+                    <input
+                      value={videoTitle}
+                      maxLength={160}
+                      placeholder="Describe the video"
+                      onChange={(event) => setVideoTitle(event.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="kb-chip"
+                    disabled={!videoUrl.trim()}
+                    onClick={insertVideo}
+                  >
+                    + Embed video
+                  </button>
+                </div>
+                <div className="editor-toolbar-group">
+                  <span className="media-help">Add infographic:</span>
                   <button
                     type="button"
                     className="kb-chip"
@@ -547,7 +674,7 @@ export default function AdminPage() {
                 </div>
               ) : (
                 <label className="markdown-label">
-                  Article content <span>Markdown, callouts, and infographics are supported.</span>
+                  Article content <span>Markdown, photos, YouTube/Vimeo embeds, callouts, and infographics are supported.</span>
                   <textarea
                     className="markdown-editor"
                     required

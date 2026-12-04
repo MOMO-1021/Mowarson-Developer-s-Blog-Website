@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import matter from "gray-matter";
 import {
   parsePost,
@@ -253,6 +254,60 @@ export async function saveRepositoryPost(
   if (!response.ok) {
     throw new GitHubError("GitHub rejected the article update.", response.status);
   }
+}
+
+export async function uploadRepositoryImage(
+  slug: string,
+  contentType: string,
+  bytes: Buffer,
+): Promise<string> {
+  const extensions: Record<string, string> = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+    "image/gif": "gif",
+  };
+  const extension = extensions[contentType];
+  if (!extension) {
+    throw new GitHubError("Choose a JPEG, PNG, WebP, or GIF image.", 400);
+  }
+  if (bytes.length > 8 * 1024 * 1024) {
+    throw new Error("Images must be 8 MB or smaller.");
+  }
+  const validImage =
+    (contentType === "image/jpeg" &&
+      bytes.length >= 3 &&
+      bytes[0] === 0xff &&
+      bytes[1] === 0xd8 &&
+      bytes[2] === 0xff) ||
+    (contentType === "image/png" &&
+      bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
+    (contentType === "image/webp" &&
+      bytes.length >= 12 &&
+      bytes.toString("ascii", 0, 4) === "RIFF" &&
+      bytes.toString("ascii", 8, 12) === "WEBP") ||
+    (contentType === "image/gif" &&
+      (bytes.toString("ascii", 0, 6) === "GIF87a" ||
+        bytes.toString("ascii", 0, 6) === "GIF89a"));
+  if (!validImage) {
+    throw new GitHubError("The selected file is not a valid image of that type.", 400);
+  }
+
+  const filePath = `public/blog-media/${slug}/${randomUUID()}.${extension}`;
+  const response = await requestGitHub(apiUrl(filePath), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: `Add image for ${slug}`,
+      content: bytes.toString("base64"),
+      branch: config().branch,
+    }),
+  });
+  if (!response.ok) {
+    throw new GitHubError("GitHub could not save the article image.", response.status);
+  }
+
+  return `/${filePath.replace(/^public\//, "")}`;
 }
 
 export async function deleteRepositoryPost(slug: string): Promise<void> {

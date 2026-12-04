@@ -2,6 +2,7 @@
 
 import React from "react";
 import ReactMarkdown from "react-markdown";
+import { getVideoEmbedUrl } from "@/lib/article-media";
 import { headingToId } from "@/lib/blog-taxonomy";
 
 interface StatGridData {
@@ -32,6 +33,55 @@ interface BarChartData {
 }
 
 type InfographicData = StatGridData | ProcessStepsData | ComparisonData | BarChartData;
+
+function VideoBlock({ raw }: { raw: string }) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return (
+      <div className="info-card info-error">
+        <strong>Video embed syntax note:</strong> Check the JSON formatting inside the{" "}
+        <code>```video</code> block.
+      </div>
+    );
+  }
+
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return (
+      <div className="info-card info-error">
+        Video embed data must be a JSON object with a video URL.
+      </div>
+    );
+  }
+  const data = parsed as { url?: unknown; title?: unknown };
+  const embedUrl = typeof data.url === "string" ? getVideoEmbedUrl(data.url) : null;
+  if (!embedUrl) {
+    return (
+      <div className="info-card info-error">
+        Use a valid YouTube or Vimeo video URL in the <code>```video</code> block.
+      </div>
+    );
+  }
+
+  return (
+    <figure className="post-video">
+      <div className="post-video-frame">
+        <iframe
+          src={embedUrl}
+          title={typeof data.title === "string" && data.title.trim() ? data.title : "Embedded video"}
+          loading="lazy"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      </div>
+      {typeof data.title === "string" && data.title.trim() && (
+        <figcaption>{data.title}</figcaption>
+      )}
+    </figure>
+  );
+}
 
 function InfographicBlock({ raw }: { raw: string }) {
   let data: InfographicData | null = null;
@@ -199,12 +249,23 @@ export function ArticleMarkdown({ content }: { content: string }) {
           const id = headingToId(extractNodeText(children));
           return <h3 id={id}>{children}</h3>;
         },
+        img({ src, alt, title }) {
+          return (
+            <figure className="post-image">
+              <img src={src} alt={alt ?? ""} loading="lazy" decoding="async" />
+              {title && <figcaption>{title}</figcaption>}
+            </figure>
+          );
+        },
         pre({ children }) {
           if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(children)) {
             const cls = children.props.className ?? "";
             const raw = extractNodeText(children.props.children).trim();
             if (cls.includes("language-infographic")) {
               return <InfographicBlock raw={raw} />;
+            }
+            if (cls.includes("language-video")) {
+              return <VideoBlock raw={raw} />;
             }
             if (cls.includes("language-callout")) {
               return <CalloutBlock raw={raw} />;

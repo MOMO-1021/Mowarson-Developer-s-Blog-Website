@@ -37,6 +37,11 @@ Explain the problem your reader is trying to solve and why the usual approach fa
 
 ## The 3-Step Framework
 
+Add photos directly in the dashboard with **Upload photo**. To add a video,
+paste a YouTube or Vimeo link into the media controls and choose **Embed video**.
+The infographic buttons add editable stat grids, process steps, comparisons,
+and charts.
+
 ```infographic
 {
   "type": "process-steps",
@@ -46,6 +51,15 @@ Explain the problem your reader is trying to solve and why the usual approach fa
     { "label": "2. Craft Promise", "detail": "State the measurable outcome in plain language." },
     { "label": "3. Show Proof", "detail": "Back it up with metrics, examples, or a mini case study." }
   ]
+}
+```
+
+Videos can also be added by inserting this block into the article Markdown:
+
+```video
+{
+  "url": "https://youtu.be/VIDEO_ID",
+  "title": "Optional accessible video title"
 }
 ```
 

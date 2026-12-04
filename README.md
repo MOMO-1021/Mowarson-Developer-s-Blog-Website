@@ -85,6 +85,11 @@ After setup, visit `/admin` on the deployed site. **New article** opens the
 editor; use **Save draft** or **Publish article**. Both save a Markdown file in
 `content/posts/`. Drafts are excluded from the public blog. Publishing a post
 commits it to `main`, which triggers a Netlify deploy.
+In the editor, add descriptive text and choose **Upload photo** to commit an
+image (JPEG, PNG, WebP, or GIF up to 8 MB) to `public/blog-media/` and insert it
+into the article. Paste a YouTube or Vimeo URL and choose **Embed video** to
+add a responsive embed. The infographic controls insert editable charts and
+visual blocks into the article Markdown.
 Use **Delete** in the post list to remove an article after confirming; the
 deletion is committed to GitHub and Netlify redeploys without that article.
 
