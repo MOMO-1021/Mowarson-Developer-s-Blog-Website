@@ -1,14 +1,14 @@
 ---
 title: My First Blog
 excerpt: >-
-  I want to be a Marketing Specialist on "Brand Positioning & Messaging" and so,
-  I have started learning and blogging.
+  I want to be a Marketing Specialist and so, I have started learning and
+  blogging.
 category: brand-positioning
-postCode: BP-01
-format: field-note
 date: '2026-11-19'
 readingTime: 2
 draft: false
+format: field-note
+postCode: BP-01
 ---
 Hello guys, this is my first blog as a Marketing student on "Brand Positioning & Messaging". 
 I have a personal Brand called "Mowarson Developer" where i make SEO-optimised websites and also marketing services on Brand Positioning & Messaging. 
