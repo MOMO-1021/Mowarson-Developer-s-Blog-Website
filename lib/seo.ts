@@ -11,14 +11,14 @@ export function getSiteUrl(): string {
 
 export const siteName = "The Mowarson Developer Journal";
 export const siteDescription =
-  "Straightforward lessons on websites, search, and growing a brand online.";
+  "Practical advice on web design and SEO to help businesses get discovered, earn trust, and win clients.";
 
 export const author = {
   "@type": "Person",
   name: "Mowarson",
-  jobTitle: "Professional SEO Web Developer",
+  jobTitle: "SEO Web Developer",
   description:
-    "I am a Professional SEO Web Developer who makes SEO-Optimized websites to boost Online Visibility and Trust for Ambitious Startups & Businesses.",
+    "I help businesses improve online visibility so prospective customers can discover them, build trust, and become paying clients through SEO-optimized websites and monthly SEO packages, including Local Business SEO, Technical SEO, and SEO blogging.",
   url: "https://mowarsondeveloper.netlify.app/about.html",
   sameAs: [
     "https://www.linkedin.com/in/mowarson-developer-298404302/",

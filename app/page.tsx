@@ -5,13 +5,7 @@ import { SiteFooter } from "./components/site-footer";
 import { SiteHeader } from "./components/site-header";
 import { getPublishedPosts } from "@/lib/posts";
 import { createBlogSchema } from "@/lib/seo";
-
-const categoryLabels: Record<string, string> = {
-  "web-design": "Web design",
-  growth: "Growth & marketing",
-  strategy: "Strategy",
-  "brand-positioning": "Brand positioning & messaging",
-};
+import { CATEGORY_META } from "@/lib/blog-taxonomy";
 
 export default async function HomePage() {
   const authoredPosts = await getPublishedPosts();
@@ -20,7 +14,7 @@ export default async function HomePage() {
       title: post.title,
       excerpt: post.excerpt,
       category: post.category,
-      categoryLabel: categoryLabels[post.category],
+      categoryLabel: CATEGORY_META[post.category].label,
       format: post.format,
       postCode: post.postCode,
       series: post.series,
@@ -53,8 +47,8 @@ export default async function HomePage() {
                 Ideas for a stronger <span>digital presence.</span>
               </h1>
               <p className="hero-description">
-                Straightforward lessons on websites, search, and growing a brand
-                online. Written for people building something real.
+                Practical advice on web design and SEO to help businesses get
+                discovered, earn trust, and win clients.
               </p>
               <Link className="button" href="#articles">
                 Explore the articles
@@ -71,13 +65,15 @@ export default async function HomePage() {
                 />
                 <div>
                   <strong>Mowarson</strong>
-                  <span>Professional SEO Web Developer</span>
+                  <span>SEO Web Developer</span>
                 </div>
               </div>
               <p>
-                I am a Professional SEO Web Developer who makes SEO-Optimized
-                websites to boost Online Visibility and Trust for Ambitious
-                Startups &amp; Businesses.
+                I help businesses improve online visibility so prospective
+                customers can discover them, build trust, and become paying
+                clients. I do this through SEO-optimized websites and monthly
+                SEO packages, including Local Business SEO, Technical SEO, and
+                SEO blogging.
               </p>
               <a
                 href="https://mowarsondeveloper.netlify.app/about.html"

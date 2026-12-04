@@ -155,6 +155,7 @@ export default function AdminPage() {
     start: number;
     end: number;
   } | null>(null);
+  const selectedTextRangeRef = useRef<{ start: number; end: number } | null>(null);
   const [uploadedFonts, setUploadedFonts] = useState<UploadedArticleFont[]>([]);
   const [fontName, setFontName] = useState("");
   const [selectedFontFile, setSelectedFontFile] = useState<File | null>(null);
@@ -202,8 +203,10 @@ export default function AdminPage() {
     setPost(emptyPost());
     setEditing(false);
     setShowEditor(true);
+    setEditorPreview(false);
     setImageAlt("");
     setSelectedImage(null);
+    selectedTextRangeRef.current = null;
     setSelectedTextRange(null);
     if (imageFileInputRef.current) imageFileInputRef.current.value = "";
     setVideoUrl("");
@@ -216,8 +219,10 @@ export default function AdminPage() {
     setPost({ ...selected });
     setEditing(true);
     setShowEditor(true);
+    setEditorPreview(false);
     setImageAlt("");
     setSelectedImage(null);
+    selectedTextRangeRef.current = null;
     setSelectedTextRange(null);
     if (imageFileInputRef.current) imageFileInputRef.current.value = "";
     setVideoUrl("");
@@ -343,11 +348,19 @@ export default function AdminPage() {
 
   function rememberTextSelection(textarea: HTMLTextAreaElement) {
     const { selectionStart, selectionEnd } = textarea;
-    setSelectedTextRange(
+    const range =
       selectionStart < selectionEnd
         ? { start: selectionStart, end: selectionEnd }
-        : null,
-    );
+        : null;
+    selectedTextRangeRef.current = range;
+    setSelectedTextRange(range);
+  }
+
+  function preserveEditorSelection() {
+    const textarea = markdownEditorRef.current;
+    if (textarea && textarea.selectionStart < textarea.selectionEnd) {
+      rememberTextSelection(textarea);
+    }
   }
 
   function applyTextStyle() {
@@ -357,8 +370,12 @@ export default function AdminPage() {
       return;
     }
 
-    const selectionStart = selectedTextRange?.start ?? textarea.selectionStart;
-    const selectionEnd = selectedTextRange?.end ?? textarea.selectionEnd;
+    const range =
+      selectedTextRangeRef.current ?? selectedTextRange ?? {
+        start: textarea.selectionStart,
+        end: textarea.selectionEnd,
+      };
+    const { start: selectionStart, end: selectionEnd } = range;
     if (selectionStart === selectionEnd) {
       setError("Select the text you want to style in the article editor.");
       return;
@@ -413,16 +430,11 @@ export default function AdminPage() {
       styledText +
       post.body.slice(selectionEnd);
     setPost({ ...post, body });
+    selectedTextRangeRef.current = null;
     setSelectedTextRange(null);
     setError("");
-    setMessage("Text style applied. Save the article to keep this change.");
-    requestAnimationFrame(() => {
-      const editor = markdownEditorRef.current;
-      if (!editor) return;
-      editor.focus();
-      const cursor = selectionStart + styledText.length;
-      editor.setSelectionRange(cursor, cursor);
-    });
+    setEditorPreview(true);
+    setMessage("Formatting applied in Live Preview. Save the article to keep this change.");
   }
 
   async function uploadFont() {
@@ -805,7 +817,7 @@ export default function AdminPage() {
                   Series name (optional)
                   <input
                     maxLength={80}
-                    placeholder="e.g. Brand Positioning Basics"
+                    placeholder="e.g. Technical SEO Basics"
                     value={post.series ?? ""}
                     onChange={(event) => setPost({ ...post, series: event.target.value })}
                   />
@@ -865,7 +877,10 @@ export default function AdminPage() {
                     Live Preview
                   </button>
                 </div>
-                <div className="editor-toolbar-group text-style-controls">
+                <div
+                  className="editor-toolbar-group text-style-controls"
+                  onMouseDownCapture={preserveEditorSelection}
+                >
                   <label className="media-input-label">
                     Font face
                     <select
@@ -1180,9 +1195,14 @@ export default function AdminPage() {
                     onSelect={(event) => rememberTextSelection(event.currentTarget)}
                     onKeyUp={(event) => rememberTextSelection(event.currentTarget)}
                     onMouseUp={(event) => rememberTextSelection(event.currentTarget)}
-                    onBlur={(event) => rememberTextSelection(event.currentTarget)}
+                    onBlur={(event) => {
+                      if (event.currentTarget.selectionStart < event.currentTarget.selectionEnd) {
+                        rememberTextSelection(event.currentTarget);
+                      }
+                    }}
                     onChange={(event) => {
                       setPost({ ...post, body: event.target.value });
+                      selectedTextRangeRef.current = null;
                       setSelectedTextRange(null);
                     }}
                   />

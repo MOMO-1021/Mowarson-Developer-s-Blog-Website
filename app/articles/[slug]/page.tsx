@@ -152,9 +152,11 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
               <div>
                 <h2>About Mowarson</h2>
                 <p>
-                  I am a Professional SEO Web Developer who makes SEO-Optimized
-                  websites to boost Online Visibility and Trust for Ambitious
-                  Startups &amp; Businesses.
+                  I help businesses improve online visibility so prospective
+                  customers can discover them, build trust, and become paying
+                  clients. I do this through SEO-optimized websites and monthly
+                  SEO packages, including Local Business SEO, Technical SEO,
+                  and SEO blogging.
                 </p>
                 <a
                   href="https://mowarsondeveloper.netlify.app/about.html"
@@ -168,7 +170,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             <ArticleComments slug={post.slug} />
             <ArticleShare title={post.title} />
             <div className="post-end">
-              <p>Want to clarify the story behind your brand?</p>
+              <p>Want more customers to find your business online?</p>
               <a
                 className="button"
                 href="https://mowarsondeveloper.netlify.app/contact.html"

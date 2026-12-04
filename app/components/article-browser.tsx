@@ -2,12 +2,18 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { FORMAT_LABELS, type PostFormat } from "@/lib/blog-taxonomy";
+import {
+  CATEGORY_META,
+  FORMAT_LABELS,
+  postCategories,
+  type PostCategory,
+  type PostFormat,
+} from "@/lib/blog-taxonomy";
 
 export interface ArticleCardData {
   title: string;
   excerpt: string;
-  category: string;
+  category: PostCategory;
   categoryLabel: string;
   format?: PostFormat;
   postCode?: string;
@@ -17,12 +23,12 @@ export interface ArticleCardData {
   href: string;
 }
 
-const categories = [
+const categories: Array<{ value: PostCategory | "all"; label: string }> = [
   { value: "all", label: "All topics" },
-  { value: "web-design", label: "Web design" },
-  { value: "growth", label: "Growth & marketing" },
-  { value: "strategy", label: "Strategy" },
-  { value: "brand-positioning", label: "Brand positioning & messaging" },
+  ...postCategories.map((value) => ({
+    value,
+    label: CATEGORY_META[value].label,
+  })),
 ];
 
 const formats: Array<{ value: PostFormat | "all"; label: string }> = [
@@ -89,7 +95,7 @@ export function ArticleBrowser({ posts }: { posts: ArticleCardData[] }) {
             </svg>
             <input
               type="search"
-              placeholder="Search articles, codes (e.g. BP-01), or series..."
+              placeholder="Search articles, codes (e.g. TSEO-01), or series..."
               autoComplete="off"
               value={query}
               onChange={(event) => setQuery(event.target.value)}

@@ -1,11 +1,34 @@
 export const postCategories = [
   "web-design",
-  "growth",
-  "strategy",
-  "brand-positioning",
+  "technical-seo",
+  "local-seo",
+  "on-page-seo",
+  "keyword-research",
+  "search-intent",
+  "content-seo-copywriting",
+  "off-page-seo",
+  "analytics-reporting",
+  "geo",
+  "aeo",
 ] as const;
 
 export type PostCategory = (typeof postCategories)[number];
+
+const legacyCategoryMap: Record<string, PostCategory> = {
+  growth: "analytics-reporting",
+  strategy: "web-design",
+  "brand-positioning": "content-seo-copywriting",
+};
+
+export function normalizePostCategory(value: unknown): PostCategory | null {
+  if (typeof value !== "string") return null;
+  if ((postCategories as readonly string[]).includes(value)) {
+    return value as PostCategory;
+  }
+  return Object.prototype.hasOwnProperty.call(legacyCategoryMap, value)
+    ? legacyCategoryMap[value]
+    : null;
+}
 
 export const postFormats = [
   "guide",
@@ -22,28 +45,70 @@ export const CATEGORY_META: Record<
   { label: string; slugPrefix: string; codePrefix: string; description: string }
 > = {
   "web-design": {
-    label: "Web design",
+    label: "Web Design",
     slugPrefix: "wd-",
     codePrefix: "WD",
-    description: "UX, conversion-focused layouts, performance, and frontend craft.",
+    description: "SEO-friendly websites, user experience, and conversion-focused design.",
   },
-  growth: {
-    label: "Growth & marketing",
-    slugPrefix: "gr-",
-    codePrefix: "GR",
-    description: "SEO, content distribution, lead generation, and analytics.",
+  "technical-seo": {
+    label: "Technical SEO",
+    slugPrefix: "tseo-",
+    codePrefix: "TSEO",
+    description: "Crawlability, indexing, site performance, and technical health.",
   },
-  strategy: {
-    label: "Strategy",
-    slugPrefix: "st-",
-    codePrefix: "ST",
-    description: "Solo freelancing systems, roadmaps, and business decisions.",
+  "local-seo": {
+    label: "Local SEO",
+    slugPrefix: "lseo-",
+    codePrefix: "LSEO",
+    description: "Help local businesses become visible to nearby customers.",
   },
-  "brand-positioning": {
-    label: "Brand positioning & messaging",
-    slugPrefix: "bp-",
-    codePrefix: "BP",
-    description: "Value propositions, audience clarity, and persuasive copy.",
+  "on-page-seo": {
+    label: "On-Page SEO",
+    slugPrefix: "onpage-",
+    codePrefix: "OPS",
+    description: "Optimize page content, structure, and on-page signals.",
+  },
+  "keyword-research": {
+    label: "Keyword Research",
+    slugPrefix: "kr-",
+    codePrefix: "KR",
+    description: "Find relevant search terms and opportunities for your audience.",
+  },
+  "search-intent": {
+    label: "Search Intent",
+    slugPrefix: "si-",
+    codePrefix: "SI",
+    description: "Understand what searchers need and match content to their goals.",
+  },
+  "content-seo-copywriting": {
+    label: "Content and SEO Copywriting",
+    slugPrefix: "content-",
+    codePrefix: "CSC",
+    description: "Create useful, persuasive content that serves readers and search.",
+  },
+  "off-page-seo": {
+    label: "Off-Page SEO",
+    slugPrefix: "offpage-",
+    codePrefix: "OFF",
+    description: "Build authority and trust beyond your website.",
+  },
+  "analytics-reporting": {
+    label: "Analytics & Reporting",
+    slugPrefix: "ar-",
+    codePrefix: "AR",
+    description: "Measure search performance and turn data into practical actions.",
+  },
+  geo: {
+    label: "GEO",
+    slugPrefix: "geo-",
+    codePrefix: "GEO",
+    description: "Improve visibility in generative AI search experiences.",
+  },
+  aeo: {
+    label: "AEO",
+    slugPrefix: "aeo-",
+    codePrefix: "AEO",
+    description: "Structure content to earn visibility in answer engines.",
   },
 };
 

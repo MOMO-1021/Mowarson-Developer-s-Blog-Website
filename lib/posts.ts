@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
 import {
-  postCategories,
+  normalizePostCategory,
   postFormats,
   type PostCategory,
   type PostFormat,
@@ -15,6 +15,7 @@ export {
   headingToId,
   postCategories,
   postFormats,
+  normalizePostCategory,
   type PostCategory,
   type PostFormat,
   type TocHeading,
@@ -39,10 +40,11 @@ const postsDirectory = path.join(process.cwd(), "content", "posts");
 
 export function parsePost(source: string, slug: string): BlogPost {
   const { data, content } = matter(source);
+  const category = normalizePostCategory(data.category);
   if (
     typeof data.title !== "string" ||
     typeof data.excerpt !== "string" ||
-    !postCategories.includes(data.category) ||
+    !category ||
     typeof data.date !== "string"
   ) {
     throw new Error(`Post "${slug}" has missing or invalid frontmatter.`);
@@ -78,7 +80,7 @@ export function parsePost(source: string, slug: string): BlogPost {
     slug,
     title: data.title,
     excerpt: data.excerpt,
-    category: data.category,
+    category,
     format,
     postCode,
     series,
