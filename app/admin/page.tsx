@@ -39,6 +39,12 @@ interface UploadedArticleImage {
   url: string;
 }
 
+interface UploadedArticleFont {
+  id: string;
+  name: string;
+  url: string;
+}
+
 function getUploadedArticleImages(body: string): UploadedArticleImage[] {
   const pattern =
     /!\[([^\r\n]*?)\]\((\/blog-media\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|gif))\)/g;
@@ -52,6 +58,39 @@ function getUploadedArticleImages(body: string): UploadedArticleImage[] {
     }
   }
   return images;
+}
+
+function getUploadedArticleFonts(body: string): UploadedArticleFont[] {
+  const pattern =
+    /font="uploaded:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"(?=[^}]*?(\/article-fonts\/\1\.(?:woff2|woff|ttf|otf)))(?=[^}]*?fontName="([^"]*)")[^}]*/g;
+  const fonts: UploadedArticleFont[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(body)) !== null) {
+    const id = match[1];
+    const url = match[2];
+    const encodedName = match[3];
+    let name = "Uploaded font";
+    try {
+      name = decodeURIComponent(encodedName);
+    } catch {
+      name = "Uploaded font";
+    }
+    if (!fonts.some((font) => font.id === id)) {
+      fonts.push({ id, url, name });
+    }
+  }
+  return fonts;
+}
+
+function getAvailableUploadedFonts(
+  body: string,
+  recentFonts: UploadedArticleFont[],
+): UploadedArticleFont[] {
+  const fonts = getUploadedArticleFonts(body);
+  for (const font of recentFonts) {
+    if (!fonts.some((existing) => existing.id === font.id)) fonts.push(font);
+  }
+  return fonts;
 }
 
 function removeUploadedImageMarkdown(body: string, url: string): string {
@@ -110,11 +149,22 @@ export default function AdminPage() {
   const [customFont, setCustomFont] = useState("");
   const [textSize, setTextSize] = useState(18);
   const [textColor, setTextColor] = useState("#1d4ed8");
+  const [textWeight, setTextWeight] = useState(400);
+  const [textItalic, setTextItalic] = useState(false);
+  const [selectedTextRange, setSelectedTextRange] = useState<{
+    start: number;
+    end: number;
+  } | null>(null);
+  const [uploadedFonts, setUploadedFonts] = useState<UploadedArticleFont[]>([]);
+  const [fontName, setFontName] = useState("");
+  const [selectedFontFile, setSelectedFontFile] = useState<File | null>(null);
+  const [uploadingFont, setUploadingFont] = useState(false);
   const [imageAlt, setImageAlt] = useState("");
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [pendingImageDeletes, setPendingImageDeletes] = useState<UploadedArticleImage[]>([]);
   const [deletingImageUrl, setDeletingImageUrl] = useState<string | null>(null);
   const imageFileInputRef = useRef<HTMLInputElement>(null);
+  const fontFileInputRef = useRef<HTMLInputElement>(null);
   const markdownEditorRef = useRef<HTMLTextAreaElement>(null);
   const [videoUrl, setVideoUrl] = useState("");
   const [videoTitle, setVideoTitle] = useState("");
@@ -154,6 +204,7 @@ export default function AdminPage() {
     setShowEditor(true);
     setImageAlt("");
     setSelectedImage(null);
+    setSelectedTextRange(null);
     if (imageFileInputRef.current) imageFileInputRef.current.value = "";
     setVideoUrl("");
     setVideoTitle("");
@@ -167,6 +218,7 @@ export default function AdminPage() {
     setShowEditor(true);
     setImageAlt("");
     setSelectedImage(null);
+    setSelectedTextRange(null);
     if (imageFileInputRef.current) imageFileInputRef.current.value = "";
     setVideoUrl("");
     setVideoTitle("");
@@ -289,6 +341,15 @@ export default function AdminPage() {
     }));
   }
 
+  function rememberTextSelection(textarea: HTMLTextAreaElement) {
+    const { selectionStart, selectionEnd } = textarea;
+    setSelectedTextRange(
+      selectionStart < selectionEnd
+        ? { start: selectionStart, end: selectionEnd }
+        : null,
+    );
+  }
+
   function applyTextStyle() {
     const textarea = markdownEditorRef.current;
     if (editorPreview || !textarea) {
@@ -296,7 +357,8 @@ export default function AdminPage() {
       return;
     }
 
-    const { selectionStart, selectionEnd } = textarea;
+    const selectionStart = selectedTextRange?.start ?? textarea.selectionStart;
+    const selectionEnd = selectedTextRange?.end ?? textarea.selectionEnd;
     if (selectionStart === selectionEnd) {
       setError("Select the text you want to style in the article editor.");
       return;
@@ -312,10 +374,26 @@ export default function AdminPage() {
       return;
     }
 
+    const availableFonts = getAvailableUploadedFonts(post.body, uploadedFonts);
+    const uploadedFont = availableFonts.find(
+      (font) => textFont === `uploaded:${font.id}`,
+    );
     const fontValue =
-      textFont === "custom" ? createCustomFontValue(customFont) : textFont;
+      textFont === "custom"
+        ? createCustomFontValue(customFont)
+        : textFont === "upload"
+          ? null
+          : textFont.startsWith("uploaded:")
+            ? uploadedFont
+              ? textFont
+              : null
+            : textFont;
     if (!fontValue) {
-      setError("Enter a custom font name using letters, numbers, spaces, or hyphens.");
+      setError(
+        textFont === "upload"
+          ? "Upload a font file before applying it."
+          : "Enter a valid custom font name or upload the font file.",
+      );
       return;
     }
     if (!Number.isInteger(textSize) || textSize < 8 || textSize > 72) {
@@ -326,20 +404,84 @@ export default function AdminPage() {
     const escapedText = selectedText
       .replace(/\\/g, "\\\\")
       .replace(/\]/g, "\\]");
-    const styledText = `:text[${escapedText}]{font="${fontValue}" size="${textSize}" color="${textColor}"}`;
+    const uploadedFontAttributes = uploadedFont
+      ? ` fontUrl="${uploadedFont.url}" fontName="${encodeURIComponent(uploadedFont.name)}"`
+      : "";
+    const styledText = `:text[${escapedText}]{font="${fontValue}"${uploadedFontAttributes} size="${textSize}" color="${textColor}" weight="${textWeight}" italic="${textItalic}"}`;
     const body =
       post.body.slice(0, selectionStart) +
       styledText +
       post.body.slice(selectionEnd);
     setPost({ ...post, body });
+    setSelectedTextRange(null);
     setError("");
     setMessage("Text style applied. Save the article to keep this change.");
     requestAnimationFrame(() => {
       const editor = markdownEditorRef.current;
       if (!editor) return;
       editor.focus();
-      editor.setSelectionRange(selectionStart, selectionStart + styledText.length);
+      const cursor = selectionStart + styledText.length;
+      editor.setSelectionRange(cursor, cursor);
     });
+  }
+
+  async function uploadFont() {
+    if (!selectedFontFile) {
+      setError("Choose a font file to upload.");
+      return;
+    }
+    if (!fontName.trim()) {
+      setError("Enter a name for this font.");
+      return;
+    }
+
+    setUploadingFont(true);
+    setError("");
+    setMessage("");
+    try {
+      const formData = new FormData();
+      formData.set("file", selectedFontFile);
+      const response = await fetch("/api/admin/fonts", {
+        method: "POST",
+        body: formData,
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "The font could not be uploaded.");
+      }
+      const fontPath =
+        typeof result.url === "string"
+          ? result.url.match(
+              /^\/article-fonts\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(woff2|woff|ttf|otf)$/,
+            )
+          : null;
+      if (
+        typeof result.id !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(
+          result.id,
+        ) ||
+        !fontPath ||
+        fontPath[1] !== result.id
+      ) {
+        throw new Error("The font upload returned an invalid file path.");
+      }
+
+      const uploadedFont = { id: result.id, name: fontName.trim(), url: result.url };
+      setUploadedFonts((current) =>
+        current.some((font) => font.id === uploadedFont.id)
+          ? current
+          : [...current, uploadedFont],
+      );
+      setTextFont(`uploaded:${uploadedFont.id}`);
+      setSelectedFontFile(null);
+      setFontName("");
+      if (fontFileInputRef.current) fontFileInputRef.current.value = "";
+      setMessage("Font uploaded. Select text and apply it to use the font.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The font could not be uploaded.");
+    } finally {
+      setUploadingFont(false);
+    }
   }
 
   async function uploadImage() {
@@ -467,6 +609,7 @@ export default function AdminPage() {
       (pending) => !articleImages.some((image) => image.url === pending.url),
     ),
   ];
+  const availableUploadedFonts = getAvailableUploadedFonts(post.body, uploadedFonts);
 
   return (
     <main className="admin-page">
@@ -734,19 +877,66 @@ export default function AdminPage() {
                           {font.label}
                         </option>
                       ))}
-                      <option value="custom">Custom font…</option>
+                      {availableUploadedFonts.map((font) => (
+                        <option key={font.id} value={`uploaded:${font.id}`}>
+                          {font.name} (uploaded)
+                        </option>
+                      ))}
+                      <option value="custom">Use an installed font…</option>
+                      <option value="upload">Upload a font file…</option>
                     </select>
                   </label>
                   {textFont === "custom" && (
                     <label className="media-input-label">
-                      Font name
+                      Installed font name
                       <input
                         value={customFont}
                         maxLength={50}
-                        placeholder="e.g. Aptos"
+                        placeholder="e.g. Aptos (readers need it installed)"
                         onChange={(event) => setCustomFont(event.target.value)}
                       />
                     </label>
+                  )}
+                  {textFont === "upload" && (
+                    <>
+                      <label className="media-input-label">
+                        Font name
+                        <input
+                          value={fontName}
+                          maxLength={60}
+                          placeholder="e.g. My Brand Font"
+                          onChange={(event) => setFontName(event.target.value)}
+                        />
+                      </label>
+                      <label className="media-input-label">
+                        Choose font file
+                        <input
+                          ref={fontFileInputRef}
+                          type="file"
+                          accept=".woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf,font/otf"
+                          disabled={uploadingFont}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file) {
+                              setSelectedFontFile(file);
+                              setError("");
+                            }
+                          }}
+                        />
+                      </label>
+                      <span className="media-help">WOFF2, WOFF, TTF, or OTF; max 8 MB</span>
+                      {selectedFontFile && (
+                        <span className="media-help">{selectedFontFile.name}</span>
+                      )}
+                      <button
+                        type="button"
+                        className="kb-chip"
+                        disabled={uploadingFont || !fontName.trim() || !selectedFontFile}
+                        onClick={() => void uploadFont()}
+                      >
+                        {uploadingFont ? "Uploading font…" : "Upload font"}
+                      </button>
+                    </>
                   )}
                   <label className="media-input-label">
                     Size (px)
@@ -759,12 +949,37 @@ export default function AdminPage() {
                     />
                   </label>
                   <label className="media-input-label">
+                    Weight
+                    <select
+                      value={textWeight}
+                      onChange={(event) => setTextWeight(Number(event.target.value))}
+                    >
+                      <option value={100}>Thin (100)</option>
+                      <option value={200}>Extra-light (200)</option>
+                      <option value={300}>Light (300)</option>
+                      <option value={400}>Normal (400)</option>
+                      <option value={500}>Medium (500)</option>
+                      <option value={600}>Semi-bold (600)</option>
+                      <option value={700}>Bold (700)</option>
+                      <option value={800}>Extra-bold (800)</option>
+                      <option value={900}>Black (900)</option>
+                    </select>
+                  </label>
+                  <label className="media-input-label">
                     Text color
                     <input
                       type="color"
                       value={textColor}
                       onChange={(event) => setTextColor(event.target.value)}
                     />
+                  </label>
+                  <label className="media-italic-toggle">
+                    <input
+                      type="checkbox"
+                      checked={textItalic}
+                      onChange={(event) => setTextItalic(event.target.checked)}
+                    />
+                    Italic
                   </label>
                   <button
                     type="button"
@@ -774,6 +989,7 @@ export default function AdminPage() {
                   >
                     Apply to selection
                   </button>
+                  <span className="media-help">Select text in Write mode first.</span>
                 </div>
                 <div className="editor-toolbar-group">
                   <label className="media-input-label">
@@ -961,7 +1177,14 @@ export default function AdminPage() {
                     ref={markdownEditorRef}
                     required
                     value={post.body}
-                    onChange={(event) => setPost({ ...post, body: event.target.value })}
+                    onSelect={(event) => rememberTextSelection(event.currentTarget)}
+                    onKeyUp={(event) => rememberTextSelection(event.currentTarget)}
+                    onMouseUp={(event) => rememberTextSelection(event.currentTarget)}
+                    onBlur={(event) => rememberTextSelection(event.currentTarget)}
+                    onChange={(event) => {
+                      setPost({ ...post, body: event.target.value });
+                      setSelectedTextRange(null);
+                    }}
                   />
                 </label>
               )}

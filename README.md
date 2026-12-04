@@ -93,9 +93,10 @@ visual blocks into the article Markdown. Uploaded photos appear below the
 photo controls; **Delete** removes the image from the article and repository.
 When editing a saved article, its updated content is saved before the image
 file is deleted. To style text, select it in **Write** mode, choose a font,
-size, and color, then select **Apply to selection**. The font list includes
-common system faces and a custom font name option; custom fonts must be
-available on the reader's device.
+size, weight, italic, and color, then select **Apply to selection**. The font
+list includes common system faces, a custom font name option for fonts already
+installed on readers' devices, and **Upload a font file** for WOFF2, WOFF, TTF,
+or OTF files up to 8 MB.
 Use **Delete** in the post list to remove an article after confirming; the
 deletion is committed to GitHub and Netlify redeploys without that article.
 

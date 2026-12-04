@@ -37,10 +37,16 @@ export const ARTICLE_FONT_FAMILIES = [
 ] as const;
 
 const customFontPattern = /^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,49}$/;
+const uploadedFontIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function getArticleFontStack(value: string): string | null {
   const knownFont = ARTICLE_FONT_FAMILIES.find((font) => font.value === value);
   if (knownFont) return knownFont.stack;
+  const uploadedFontId = value.match(/^uploaded:(.+)$/)?.[1];
+  if (uploadedFontId && uploadedFontIdPattern.test(uploadedFontId)) {
+    return `article-font-${uploadedFontId}`;
+  }
   if (!value.startsWith("custom:")) return null;
 
   let customFont: string;

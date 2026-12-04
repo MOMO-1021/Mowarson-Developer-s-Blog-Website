@@ -49,6 +49,7 @@ const remarkArticleTextStyles: Plugin<[], Root> = () => (tree) => {
         const font = typeof attributes.font === "string" ? attributes.font : "";
         const size = Number(attributes.size);
         const color = typeof attributes.color === "string" ? attributes.color : "";
+        const weight = Number(attributes.weight);
         const classNames = ["article-text-style"];
 
         if (getArticleFontStack(font)) {
@@ -56,6 +57,12 @@ const remarkArticleTextStyles: Plugin<[], Root> = () => (tree) => {
         }
         if (Number.isInteger(size) && size >= 8 && size <= 72) {
           classNames.push(`size-${size}`);
+        }
+        if (Number.isInteger(weight) && weight >= 100 && weight <= 900) {
+          classNames.push(`weight-${weight}`);
+        }
+        if (attributes.italic === "true") {
+          classNames.push("italic");
         }
         if (/^#[0-9a-fA-F]{6}$/.test(color)) {
           classNames.push(`color-${color.slice(1)}`);
@@ -271,79 +278,103 @@ function extractNodeText(children: React.ReactNode): string {
   return "";
 }
 
+function getUploadedFontFaceCss(content: string): string {
+  const pattern =
+    /font="uploaded:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"(?=[^}]*?(\/article-fonts\/\1\.(woff2|woff|ttf|otf)))/g;
+  const fonts = new Map<string, string>();
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(content)) !== null) {
+    fonts.set(match[1], match[2]);
+  }
+
+  return Array.from(fonts, ([id, url]) => {
+    const extension = url.split(".").pop();
+    const format =
+      extension === "ttf" ? "truetype" : extension === "otf" ? "opentype" : extension;
+    return `@font-face{font-family:"article-font-${id}";src:url("${url}") format("${format}");font-style:normal;font-weight:400;font-display:swap;}`;
+  }).join("\n");
+}
+
 export function ArticleMarkdown({ content }: { content: string }) {
+  const fontFaceCss = getUploadedFontFaceCss(content);
   return (
-    <ReactMarkdown
-      remarkPlugins={[remarkDirective, remarkArticleTextStyles]}
-      components={{
-        span({ children, className }) {
-          if (!className?.split(/\s+/).includes("article-text-style")) {
-            return <span className={className}>{children}</span>;
-          }
+    <>
+      {fontFaceCss && <style>{fontFaceCss}</style>}
+      <ReactMarkdown
+        remarkPlugins={[remarkDirective, remarkArticleTextStyles]}
+        components={{
+          span({ children, className }) {
+            if (!className?.split(/\s+/).includes("article-text-style")) {
+              return <span className={className}>{children}</span>;
+            }
 
-          const classes = className.split(/\s+/);
-          const fontClass = classes.find((name) => name.startsWith("font-"));
-          const sizeClass = classes.find((name) => /^size-\d+$/.test(name));
-          const colorClass = classes.find((name) => /^color-[0-9a-fA-F]{6}$/.test(name));
-          const style: React.CSSProperties = {};
+            const classes = className.split(/\s+/);
+            const fontClass = classes.find((name) => name.startsWith("font-"));
+            const sizeClass = classes.find((name) => /^size-\d+$/.test(name));
+            const colorClass = classes.find((name) => /^color-[0-9a-fA-F]{6}$/.test(name));
+            const weightClass = classes.find((name) => /^weight-[1-9]\d{2}$/.test(name));
+            const style: React.CSSProperties = { fontSynthesis: "weight style" };
 
-          if (fontClass) {
-            try {
-              const fontStack = getArticleFontStack(decodeURIComponent(fontClass.slice(5)));
-              if (fontStack) style.fontFamily = fontStack;
-            } catch {
-              // Ignore malformed hand-authored font values.
+            if (fontClass) {
+              try {
+                const fontStack = getArticleFontStack(decodeURIComponent(fontClass.slice(5)));
+                if (fontStack) style.fontFamily = fontStack;
+              } catch {
+                // Ignore malformed hand-authored font values.
+              }
             }
-          }
-          if (sizeClass) style.fontSize = `${sizeClass.slice(5)}px`;
-          if (colorClass) style.color = `#${colorClass.slice(6)}`;
+            if (sizeClass) style.fontSize = `${sizeClass.slice(5)}px`;
+            if (colorClass) style.color = `#${colorClass.slice(6)}`;
+            if (weightClass) style.fontWeight = Number(weightClass.slice(7));
+            if (classes.includes("italic")) style.fontStyle = "italic";
 
-          return <span style={style}>{children}</span>;
-        },
-        h2({ children }) {
-          const id = headingToId(extractNodeText(children));
-          return (
-            <h2 id={id}>
-              {children}
-              {id && (
-                <a className="heading-anchor" href={`#${id}`} aria-label="Link to section">
-                  #
-                </a>
-              )}
-            </h2>
-          );
-        },
-        h3({ children }) {
-          const id = headingToId(extractNodeText(children));
-          return <h3 id={id}>{children}</h3>;
-        },
-        img({ src, alt, title }) {
-          return (
-            <figure className="post-image">
-              <img src={src} alt={alt ?? ""} loading="lazy" decoding="async" />
-              {title && <figcaption>{title}</figcaption>}
-            </figure>
-          );
-        },
-        pre({ children }) {
-          if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(children)) {
-            const cls = children.props.className ?? "";
-            const raw = extractNodeText(children.props.children).trim();
-            if (cls.includes("language-infographic")) {
-              return <InfographicBlock raw={raw} />;
+            return <span style={style}>{children}</span>;
+          },
+          h2({ children }) {
+            const id = headingToId(extractNodeText(children));
+            return (
+              <h2 id={id}>
+                {children}
+                {id && (
+                  <a className="heading-anchor" href={`#${id}`} aria-label="Link to section">
+                    #
+                  </a>
+                )}
+              </h2>
+            );
+          },
+          h3({ children }) {
+            const id = headingToId(extractNodeText(children));
+            return <h3 id={id}>{children}</h3>;
+          },
+          img({ src, alt, title }) {
+            return (
+              <figure className="post-image">
+                <img src={src} alt={alt ?? ""} loading="lazy" decoding="async" />
+                {title && <figcaption>{title}</figcaption>}
+              </figure>
+            );
+          },
+          pre({ children }) {
+            if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(children)) {
+              const cls = children.props.className ?? "";
+              const raw = extractNodeText(children.props.children).trim();
+              if (cls.includes("language-infographic")) {
+                return <InfographicBlock raw={raw} />;
+              }
+              if (cls.includes("language-video")) {
+                return <VideoBlock raw={raw} />;
+              }
+              if (cls.includes("language-callout")) {
+                return <CalloutBlock raw={raw} />;
+              }
             }
-            if (cls.includes("language-video")) {
-              return <VideoBlock raw={raw} />;
-            }
-            if (cls.includes("language-callout")) {
-              return <CalloutBlock raw={raw} />;
-            }
-          }
-          return <pre>{children}</pre>;
-        },
-      }}
-    >
-      {content}
-    </ReactMarkdown>
+            return <pre>{children}</pre>;
+          },
+        }}
+      >
+        {content}
+      </ReactMarkdown>
+    </>
   );
 }

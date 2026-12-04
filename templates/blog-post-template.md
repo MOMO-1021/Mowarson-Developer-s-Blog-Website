@@ -63,11 +63,13 @@ Videos can also be added by inserting this block into the article Markdown:
 }
 ```
 
-To style selected text in the dashboard, use **Font face**, **Size**, and
-**Text color**, then choose **Apply to selection**. The equivalent Markdown is:
+To style selected text in the dashboard, use **Font face**, **Size**, **Weight**,
+**Italic**, and **Text color**, then choose **Apply to selection**. Upload WOFF2,
+WOFF, TTF, or OTF font files to use them across readers' devices. The equivalent
+Markdown is:
 
 ```markdown
-:text[styled words]{font="georgia" size="24" color="#1d4ed8"}
+:text[styled words]{font="georgia" size="24" color="#1d4ed8" weight="700" italic="true"}
 ```
 
 ## Before vs. After

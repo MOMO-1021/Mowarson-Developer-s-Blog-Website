@@ -306,6 +306,51 @@ export async function uploadRepositoryImage(contentType: string, bytes: Buffer):
   return `/${filePath.replace(/^public\//, "")}`;
 }
 
+export async function uploadRepositoryFont(
+  bytes: Buffer,
+): Promise<{ id: string; url: string }> {
+  if (bytes.length > 8 * 1024 * 1024) {
+    throw new GitHubError("Font files must be 8 MB or smaller.", 400);
+  }
+
+  const signature = bytes.toString("ascii", 0, 4);
+  const extension =
+    signature === "wOF2"
+      ? "woff2"
+      : signature === "wOFF"
+        ? "woff"
+        : signature === "OTTO"
+          ? "otf"
+          : signature === "true" ||
+              (bytes.length >= 4 &&
+                bytes[0] === 0 &&
+                bytes[1] === 1 &&
+                bytes[2] === 0 &&
+                bytes[3] === 0)
+            ? "ttf"
+            : null;
+  if (!extension) {
+    throw new GitHubError("Choose a valid WOFF2, WOFF, TTF, or OTF font file.", 400);
+  }
+
+  const id = randomUUID();
+  const filePath = `public/article-fonts/${id}.${extension}`;
+  const response = await requestGitHub(apiUrl(filePath), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: "Add custom article font",
+      content: bytes.toString("base64"),
+      branch: config().branch,
+    }),
+  });
+  if (!response.ok) {
+    throw new GitHubError("GitHub could not save the custom font.", response.status);
+  }
+
+  return { id, url: `/${filePath.replace(/^public\//, "")}` };
+}
+
 export async function deleteRepositoryImage(publicUrl: string): Promise<void> {
   const match = publicUrl.match(
     /^\/blog-media\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(jpg|png|webp|gif)$/,

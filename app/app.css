@@ -1452,6 +1452,19 @@
   cursor: pointer;
 }
 
+.media-italic-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.media-italic-toggle input {
+  accent-color: #2563eb;
+}
+
 .media-file-label input {
   display: block;
   max-width: 220px;
