@@ -1023,6 +1023,9 @@ button {
   font-size: 0.84rem;
   font-weight: 650;
 }
+.author-box-link-short {
+  display: none;
+}
 .related-posts {
   margin-top: 37px;
 }
@@ -1319,6 +1322,13 @@ button {
   }
   .author-box {
     padding: 17px;
+  }
+  .author-box p,
+  .author-box-link-full {
+    display: none;
+  }
+  .author-box-link-short {
+    display: inline;
   }
   .post-aside {
     grid-template-columns: 1fr;

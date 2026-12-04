@@ -163,7 +163,9 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  More about Mowarson Developer <span aria-hidden="true">↗</span>
+                  <span className="author-box-link-full">More about Mowarson Developer</span>
+                  <span className="author-box-link-short">Learn more</span>
+                  <span aria-hidden="true">↗</span>
                 </a>
               </div>
             </section>
