@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  ARTICLE TEMPLATE — BRAND POSITIONING & MESSAGING
+  ARTICLE TEMPLATE — WEB DESIGN & SEO
   Duplicate this file into ../articles/your-article-slug.html before editing.
   Replace every {{PLACEHOLDER}}, edit the JSON-LD values, and remove this comment
   before publishing. Replace the demo cover image with a real article image.
@@ -32,7 +32,20 @@
         "headline": "{{ARTICLE_TITLE}}",
         "description": "{{META_DESCRIPTION}}",
         "image": "{{ABSOLUTE_SOCIAL_IMAGE_URL}}",
-        "author": { "@type": "Person", "name": "Mowarson", "url": "https://mowarsondeveloper.netlify.app/about.html" },
+        "articleSection": "{{CATEGORY}}",
+        "author": {
+          "@type": "Person",
+          "@id": "https://mowarsondeveloper-blog-website.netlify.app/#author",
+          "name": "Mowarson",
+          "jobTitle": "SEO Web Developer",
+          "description": "I help businesses improve online visibility so prospective customers can discover them, build trust, and become paying clients through SEO-optimized websites and monthly SEO packages, including Local Business SEO, Technical SEO, and SEO blogging.",
+          "url": "https://mowarsondeveloper.netlify.app/about.html",
+          "sameAs": [
+            "https://www.linkedin.com/in/mowarson-developer-298404302/",
+            "https://www.instagram.com/mowarson_developer/",
+            "https://x.com/MowarsonDev"
+          ]
+        },
         "publisher": {
           "@type": "Organization",
           "name": "Mowarson Developer",

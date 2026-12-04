@@ -1,4 +1,5 @@
 import type { BlogPost } from "@/lib/posts";
+import { CATEGORY_META, postCategories } from "@/lib/blog-taxonomy";
 
 const defaultSiteUrl =
   "https://mowarsondeveloper-blog-website.netlify.app";
@@ -27,6 +28,13 @@ export const author = {
   ],
 };
 
+function authorSchema() {
+  return {
+    ...author,
+    "@id": `${getSiteUrl()}/#author`,
+  };
+}
+
 function articleUrl(slug: string): string {
   return `${getSiteUrl()}/articles/${slug}`;
 }
@@ -39,7 +47,7 @@ export function createWebsiteSchema() {
     name: siteName,
     description: siteDescription,
     url: getSiteUrl(),
-    publisher: author,
+    publisher: authorSchema(),
   };
 }
 
@@ -51,16 +59,21 @@ export function createBlogSchema(posts: BlogPost[]) {
     name: siteName,
     description: siteDescription,
     url: getSiteUrl(),
-    author,
+    author: authorSchema(),
+    about: postCategories.map((category) => ({
+      "@type": "Thing",
+      name: CATEGORY_META[category].label,
+    })),
     blogPost: posts.map((post) => ({
       "@type": "BlogPosting",
       "@id": `${articleUrl(post.slug)}#article`,
       headline: post.title,
       description: post.excerpt,
       url: articleUrl(post.slug),
+      articleSection: CATEGORY_META[post.category].label,
       datePublished: post.date,
       dateModified: post.date,
-      author,
+      author: authorSchema(),
     })),
   };
 }
@@ -82,10 +95,10 @@ export function createArticleSchema(post: BlogPost) {
     isPartOf: {
       "@id": `${getSiteUrl()}/#blog`,
     },
-    author,
+    author: authorSchema(),
     datePublished: post.date,
     dateModified: post.date,
-    articleSection: post.category,
+    articleSection: CATEGORY_META[post.category].label,
     timeRequired: `PT${post.readingTime}M`,
     wordCount: post.body.split(/\s+/).filter(Boolean).length,
   };

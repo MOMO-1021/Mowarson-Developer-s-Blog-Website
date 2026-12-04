@@ -3,7 +3,7 @@ import { Inter } from "next/font/google";
 import Script from "next/script";
 import "../style.css";
 import "./app.css";
-import { createWebsiteSchema, getSiteUrl } from "@/lib/seo";
+import { createWebsiteSchema, getSiteUrl, siteDescription } from "@/lib/seo";
 
 // next/font automatically self-hosts Inter — no external network request at runtime.
 const inter = Inter({
@@ -18,8 +18,7 @@ export const metadata: Metadata = {
     default: "The Journal — Mowarson Developer",
     template: "%s — Mowarson Developer",
   },
-  description:
-    "Straightforward lessons on websites, search, and growing a brand online.",
+  description: siteDescription,
   icons: {
     icon: "/assets/favicon.png",
     apple: "/assets/apple-touch-icon.png",
