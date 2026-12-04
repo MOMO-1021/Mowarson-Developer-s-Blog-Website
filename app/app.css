@@ -2371,6 +2371,22 @@
   gap: 12px;
 }
 
+.info-stat-grid[data-columns="1"] {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+
+.info-stat-grid[data-columns="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.info-stat-grid[data-columns="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.info-stat-grid[data-columns="4"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .info-stat-item {
   display: flex;
   flex-direction: column;
@@ -2404,6 +2420,22 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
+}
+
+.info-steps[data-columns="1"] {
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+
+.info-steps[data-columns="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.info-steps[data-columns="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.info-steps[data-columns="4"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .info-step {
@@ -2557,8 +2589,203 @@
   min-height: 360px;
 }
 
+.infographic-builder {
+  display: grid;
+  gap: 14px;
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid #dfe6ef;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.infographic-builder-heading,
+.infographic-form-heading,
+.infographic-managed-item,
+.infographic-managed-item > div,
+.infographic-template-actions,
+.infographic-add-actions,
+.infographic-form-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.infographic-builder-heading,
+.infographic-form-heading {
+  justify-content: space-between;
+}
+
+.infographic-builder-heading p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.infographic-template-actions,
+.infographic-add-actions {
+  padding-top: 10px;
+  border-top: 1px solid #edf1f6;
+}
+
+.infographic-managed-list,
+.infographic-form-list {
+  display: grid;
+  gap: 10px;
+}
+
+.infographic-managed-item {
+  justify-content: space-between;
+  padding: 10px 12px;
+  border: 1px solid #e8edf3;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.86rem;
+}
+
+.infographic-managed-item > div {
+  gap: 14px;
+}
+
+.infographic-managed-item .text-button,
+.infographic-remove-button {
+  color: #b42318;
+}
+
+.infographic-managed-list > .media-help {
+  margin: 0;
+}
+
+.infographic-form,
+.infographic-template-editor {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #cbd9ee;
+  border-radius: 12px;
+  background: #f8fbff;
+}
+
+.infographic-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.infographic-field input:not([type="color"]),
+.infographic-field select,
+.infographic-field textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-weight: 450;
+}
+
+.infographic-field input[type="color"] {
+  width: 100%;
+  height: 40px;
+  padding: 3px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.infographic-field textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.infographic-appearance {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #dfe6ef;
+  border-radius: 10px;
+}
+
+.infographic-appearance legend {
+  padding: 0 6px;
+  color: #334155;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.infographic-entry {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  align-items: end;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.infographic-comparison-editor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.infographic-form-actions {
+  align-items: center;
+}
+
+.infographic-template-editor > .media-help {
+  margin: 0;
+}
+
+.infographic-template-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.infographic-draft-preview {
+  display: grid;
+  gap: 6px;
+}
+
+.infographic-draft-preview > .post-content {
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.infographic-draft-preview .info-card {
+  margin: 0;
+}
+
 @media (max-width: 680px) {
   .info-compare-grid {
     grid-template-columns: 1fr;
+  }
+
+  .info-stat-grid[data-columns],
+  .info-steps[data-columns] {
+    grid-template-columns: 1fr;
+  }
+
+  .infographic-comparison-editor {
+    grid-template-columns: 1fr;
+  }
+
+  .infographic-managed-item {
+    align-items: flex-start;
   }
 }

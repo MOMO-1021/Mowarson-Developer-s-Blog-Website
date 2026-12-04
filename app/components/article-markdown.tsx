@@ -8,37 +8,11 @@ import type { TextDirective } from "mdast-util-directive";
 import type { Node, Parent } from "unist";
 import type { Plugin } from "unified";
 import { getVideoEmbedUrl } from "@/lib/article-media";
+import {
+  parseArticleInfographicJson,
+} from "@/lib/article-infographics";
 import { getArticleFontStack } from "@/lib/article-text-styles";
 import { headingToId } from "@/lib/blog-taxonomy";
-
-interface StatGridData {
-  type: "stat-grid";
-  title?: string;
-  items: Array<{ label: string; value: string; caption?: string }>;
-}
-
-interface ProcessStepsData {
-  type: "process-steps";
-  title?: string;
-  steps: Array<{ label: string; detail?: string }>;
-}
-
-interface ComparisonData {
-  type: "comparison";
-  title?: string;
-  leftTitle: string;
-  leftItems: string[];
-  rightTitle: string;
-  rightItems: string[];
-}
-
-interface BarChartData {
-  type: "bar-chart";
-  title?: string;
-  items: Array<{ label: string; value: number; display?: string }>;
-}
-
-type InfographicData = StatGridData | ProcessStepsData | ComparisonData | BarChartData;
 
 const remarkArticleTextStyles: Plugin<[], Root> = () => (tree) => {
   function visit(node: Node) {
@@ -143,30 +117,59 @@ function VideoBlock({ raw }: { raw: string }) {
 }
 
 function InfographicBlock({ raw }: { raw: string }) {
-  let data: InfographicData | null = null;
-  try {
-    data = JSON.parse(raw) as InfographicData;
-  } catch {
+  const data = parseArticleInfographicJson(raw);
+  if (!data) {
     return (
       <div className="info-card info-error">
-        <strong>Infographic syntax note:</strong> Check JSON formatting inside the{" "}
+        <strong>Infographic data issue:</strong> Check the JSON and required fields inside the{" "}
         <code>```infographic</code> block.
       </div>
     );
   }
 
-  if (!data || !("type" in data)) return null;
+  const appearance = data.appearance;
+  const isSolid = appearance.cardStyle === "solid";
+  const rootStyle: React.CSSProperties = {
+    backgroundColor: isSolid
+      ? appearance.accentColor
+      : appearance.cardStyle === "outline"
+        ? appearance.surfaceColor
+        : appearance.backgroundColor,
+    borderColor: appearance.accentColor,
+    borderRadius: appearance.cardStyle === "outline" ? 10 : 18,
+    color: isSolid ? "#ffffff" : appearance.textColor,
+  };
+  const panelStyle: React.CSSProperties = {
+    backgroundColor: appearance.surfaceColor,
+    borderColor: appearance.accentColor,
+    color: appearance.textColor,
+  };
+  const title = data.title.trim();
+  const titleStyle: React.CSSProperties = {
+    color: isSolid ? "#ffffff" : appearance.textColor,
+  };
 
   if (data.type === "stat-grid" && Array.isArray(data.items)) {
     return (
-      <figure className="info-card" aria-label={data.title ?? "Statistics infographic"}>
-        {data.title && <figcaption className="info-title">{data.title}</figcaption>}
-        <div className="info-stat-grid">
+      <figure className="info-card" style={rootStyle} aria-label={title || "Statistics infographic"}>
+        {title && <figcaption className="info-title" style={titleStyle}>{title}</figcaption>}
+        <div className="info-stat-grid" data-columns={appearance.columns}>
           {data.items.map((item, idx) => (
-            <div key={idx} className="info-stat-item">
-              <span className="info-stat-value">{item.value}</span>
-              <span className="info-stat-label">{item.label}</span>
-              {item.caption && <span className="info-stat-caption">{item.caption}</span>}
+            <div key={idx} className="info-stat-item" style={panelStyle}>
+              <span
+                className="info-stat-value"
+                style={{ color: isSolid ? "#ffffff" : appearance.accentColor }}
+              >
+                {item.value}
+              </span>
+              <span className="info-stat-label" style={{ color: appearance.textColor }}>
+                {item.label}
+              </span>
+              {item.caption && (
+                <span className="info-stat-caption" style={{ color: appearance.textColor }}>
+                  {item.caption}
+                </span>
+              )}
             </div>
           ))}
         </div>
@@ -176,15 +179,20 @@ function InfographicBlock({ raw }: { raw: string }) {
 
   if (data.type === "process-steps" && Array.isArray(data.steps)) {
     return (
-      <figure className="info-card" aria-label={data.title ?? "Process infographic"}>
-        {data.title && <figcaption className="info-title">{data.title}</figcaption>}
-        <div className="info-steps">
+      <figure className="info-card" style={rootStyle} aria-label={title || "Process infographic"}>
+        {title && <figcaption className="info-title" style={titleStyle}>{title}</figcaption>}
+        <div className="info-steps" data-columns={appearance.columns}>
           {data.steps.map((step, idx) => (
-            <div key={idx} className="info-step">
-              <span className="info-step-num">{idx + 1}</span>
+            <div key={idx} className="info-step" style={panelStyle}>
+              <span
+                className="info-step-num"
+                style={{ backgroundColor: appearance.accentColor }}
+              >
+                {idx + 1}
+              </span>
               <div className="info-step-body">
-                <strong>{step.label}</strong>
-                {step.detail && <p>{step.detail}</p>}
+                <strong style={{ color: appearance.textColor }}>{step.label}</strong>
+                {step.detail && <p style={{ color: appearance.textColor }}>{step.detail}</p>}
               </div>
             </div>
           ))}
@@ -195,20 +203,26 @@ function InfographicBlock({ raw }: { raw: string }) {
 
   if (data.type === "comparison") {
     return (
-      <figure className="info-card" aria-label={data.title ?? "Comparison infographic"}>
-        {data.title && <figcaption className="info-title">{data.title}</figcaption>}
+      <figure className="info-card" style={rootStyle} aria-label={title || "Comparison infographic"}>
+        {title && <figcaption className="info-title" style={titleStyle}>{title}</figcaption>}
         <div className="info-compare-grid">
-          <div className="info-compare-col is-left">
-            <h4>{data.leftTitle || "Before"}</h4>
-            <ul>
+          <div
+            className="info-compare-col is-left"
+            style={{ ...panelStyle, borderTopColor: appearance.accentColor }}
+          >
+            <h4 style={{ color: appearance.textColor }}>{data.leftTitle || "Before"}</h4>
+            <ul style={{ color: appearance.textColor }}>
               {(data.leftItems ?? []).map((item, idx) => (
                 <li key={idx}>✕ {item}</li>
               ))}
             </ul>
           </div>
-          <div className="info-compare-col is-right">
-            <h4>{data.rightTitle || "After"}</h4>
-            <ul>
+          <div
+            className="info-compare-col is-right"
+            style={{ ...panelStyle, borderTopColor: appearance.accentColor }}
+          >
+            <h4 style={{ color: appearance.textColor }}>{data.rightTitle || "After"}</h4>
+            <ul style={{ color: appearance.textColor }}>
               {(data.rightItems ?? []).map((item, idx) => (
                 <li key={idx}>✓ {item}</li>
               ))}
@@ -222,19 +236,22 @@ function InfographicBlock({ raw }: { raw: string }) {
   if (data.type === "bar-chart" && Array.isArray(data.items)) {
     const max = Math.max(100, ...data.items.map((i) => Number(i.value) || 0));
     return (
-      <figure className="info-card" aria-label={data.title ?? "Bar chart infographic"}>
-        {data.title && <figcaption className="info-title">{data.title}</figcaption>}
+      <figure className="info-card" style={rootStyle} aria-label={title || "Bar chart infographic"}>
+        {title && <figcaption className="info-title" style={titleStyle}>{title}</figcaption>}
         <div className="info-bars">
           {data.items.map((item, idx) => {
             const pct = Math.max(0, Math.min(100, Math.round(((Number(item.value) || 0) / max) * 100)));
             return (
               <div key={idx} className="info-bar-row">
-                <div className="info-bar-head">
+                <div className="info-bar-head" style={{ color: appearance.textColor }}>
                   <span>{item.label}</span>
-                  <strong>{item.display ?? item.value}</strong>
+                  <strong>{item.display || item.value}</strong>
                 </div>
-                <div className="info-bar-track">
-                  <div className="info-bar-fill" style={{ width: `${pct}%` }} />
+                <div className="info-bar-track" style={{ backgroundColor: appearance.surfaceColor }}>
+                  <div
+                    className="info-bar-fill"
+                    style={{ width: `${pct}%`, background: appearance.accentColor }}
+                  />
                 </div>
               </div>
             );

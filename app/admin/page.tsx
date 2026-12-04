@@ -19,6 +19,7 @@ import {
   getArticleFontStack,
 } from "@/lib/article-text-styles";
 import { ArticleMarkdown } from "../components/article-markdown";
+import { InfographicEditor } from "../components/infographic-editor";
 import KanbanBoard from "../components/kanban-board";
 
 interface AdminPost {
@@ -1289,22 +1290,6 @@ export default function AdminPage() {
                   </button>
                 </div>
                 <div className="editor-toolbar-group">
-                  <span className="media-help">Add infographic:</span>
-                  <button
-                    type="button"
-                    className="kb-chip"
-                    onClick={() => {
-                      const fmt = post.format ?? "guide";
-                      if (
-                        !post.body.trim() ||
-                        window.confirm(`Replace editor content with the "${FORMAT_LABELS[fmt]}" template?`)
-                      ) {
-                        setPost({ ...post, body: POST_FORMAT_TEMPLATES[fmt] });
-                      }
-                    }}
-                  >
-                    Apply {FORMAT_LABELS[post.format ?? "guide"]} template
-                  </button>
                   <button
                     type="button"
                     className="kb-chip"
@@ -1314,56 +1299,13 @@ export default function AdminPage() {
                   >
                     + Callout
                   </button>
-                  <button
-                    type="button"
-                    className="kb-chip"
-                    onClick={() =>
-                      setPost({
-                        ...post,
-                        body: `${post.body}\n\n${INFOGRAPHIC_SNIPPETS["stat-grid"]}`,
-                      })
-                    }
-                  >
-                    + Stat Grid
-                  </button>
-                  <button
-                    type="button"
-                    className="kb-chip"
-                    onClick={() =>
-                      setPost({
-                        ...post,
-                        body: `${post.body}\n\n${INFOGRAPHIC_SNIPPETS["process-steps"]}`,
-                      })
-                    }
-                  >
-                    + Process Steps
-                  </button>
-                  <button
-                    type="button"
-                    className="kb-chip"
-                    onClick={() =>
-                      setPost({
-                        ...post,
-                        body: `${post.body}\n\n${INFOGRAPHIC_SNIPPETS.comparison}`,
-                      })
-                    }
-                  >
-                    + Comparison
-                  </button>
-                  <button
-                    type="button"
-                    className="kb-chip"
-                    onClick={() =>
-                      setPost({
-                        ...post,
-                        body: `${post.body}\n\n${INFOGRAPHIC_SNIPPETS["bar-chart"]}`,
-                      })
-                    }
-                  >
-                    + Bar Chart
-                  </button>
                 </div>
               </div>
+              <InfographicEditor
+                body={post.body}
+                format={post.format ?? "guide"}
+                onBodyChange={(body) => setPost((current) => ({ ...current, body }))}
+              />
               {editorPreview ? (
                 <div className="editor-preview post-content">
                   <ArticleMarkdown content={post.body} />
