@@ -147,6 +147,16 @@ button {
   color: #fff;
   box-shadow: 0 7px 15px #2563eb26;
 }
+.site-nav .nav-cta,
+.site-nav .reader-sign-out {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 96px;
+  height: 44px;
+  white-space: nowrap;
+}
 .site-nav .nav-cta:hover {
   background: var(--blue-dark);
   color: #fff;
@@ -1202,6 +1212,9 @@ button {
     margin-top: 5px;
     padding: 10px 16px;
     text-align: center;
+  }
+  .site-nav .reader-sign-out {
+    margin-top: 5px;
   }
   .hero {
     padding: 55px 0 48px;
