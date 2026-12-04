@@ -1430,20 +1430,11 @@
   font-size: 0.8rem;
 }
 
-.media-upload-label {
-  cursor: pointer;
-}
-
-.media-upload-label input {
+.media-file-label input {
   display: block;
   max-width: 220px;
   margin-top: 5px;
   font-size: 0.75rem;
-}
-
-.media-upload-label.is-disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
 }
 
 .media-help {

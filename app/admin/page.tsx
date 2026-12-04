@@ -75,6 +75,7 @@ export default function AdminPage() {
   const [showEditor, setShowEditor] = useState(false);
   const [editorPreview, setEditorPreview] = useState(false);
   const [imageAlt, setImageAlt] = useState("");
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [videoUrl, setVideoUrl] = useState("");
   const [videoTitle, setVideoTitle] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -112,6 +113,7 @@ export default function AdminPage() {
     setEditing(false);
     setShowEditor(true);
     setImageAlt("");
+    setSelectedImage(null);
     setVideoUrl("");
     setVideoTitle("");
     setMessage("");
@@ -123,6 +125,7 @@ export default function AdminPage() {
     setEditing(true);
     setShowEditor(true);
     setImageAlt("");
+    setSelectedImage(null);
     setVideoUrl("");
     setVideoTitle("");
     setMessage("");
@@ -166,9 +169,13 @@ export default function AdminPage() {
     }));
   }
 
-  async function uploadImage(file: File) {
+  async function uploadImage() {
     if (!post.slug) {
       setError("Enter an article title and URL before uploading an image.");
+      return;
+    }
+    if (!selectedImage) {
+      setError("Choose a photo to upload.");
       return;
     }
     if (!imageAlt.trim()) {
@@ -182,7 +189,7 @@ export default function AdminPage() {
     try {
       const formData = new FormData();
       formData.set("slug", post.slug);
-      formData.set("file", file);
+      formData.set("file", selectedImage);
       const response = await fetch("/api/admin/media", { method: "POST", body: formData });
       const result = await response.json();
       if (!response.ok) {
@@ -196,6 +203,7 @@ export default function AdminPage() {
       appendToArticle(`![${safeAlt}](${result.url})`);
       setMessage("Image uploaded and added to your article.");
       setImageAlt("");
+      setSelectedImage(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The image could not be uploaded.");
     } finally {
@@ -539,7 +547,7 @@ export default function AdminPage() {
                 </div>
                 <div className="editor-toolbar-group">
                   <label className="media-input-label">
-                    Image description
+                    Image description (required)
                     <input
                       value={imageAlt}
                       maxLength={200}
@@ -547,21 +555,36 @@ export default function AdminPage() {
                       onChange={(event) => setImageAlt(event.target.value)}
                     />
                   </label>
-                  <label
-                    className={`kb-chip media-upload-label${uploadingImage || !post.slug || !imageAlt.trim() ? " is-disabled" : ""}`}
-                  >
-                    {uploadingImage ? "Uploading image…" : "Upload photo"}
+                  <label className="media-input-label media-file-label">
+                    Choose photo
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp,image/gif"
-                      disabled={uploadingImage || !post.slug || !imageAlt.trim()}
+                      disabled={uploadingImage}
                       onChange={(event) => {
                         const file = event.target.files?.[0];
                         event.target.value = "";
-                        if (file) void uploadImage(file);
+                        if (file) {
+                          setSelectedImage(file);
+                          setError("");
+                        }
                       }}
                     />
                   </label>
+                  {selectedImage && (
+                    <span className="media-help">Selected: {selectedImage.name}</span>
+                  )}
+                  <button
+                    type="button"
+                    className="kb-chip"
+                    disabled={uploadingImage || !post.slug || !selectedImage || !imageAlt.trim()}
+                    onClick={() => void uploadImage()}
+                  >
+                    {uploadingImage ? "Uploading…" : "Upload & insert photo"}
+                  </button>
+                  <span className="media-help">
+                    Choose a photo and add its description, then upload it into the article.
+                  </span>
                   <span className="media-help">JPEG, PNG, WebP, or GIF; max 8 MB</span>
                 </div>
                 <div className="editor-toolbar-group">
