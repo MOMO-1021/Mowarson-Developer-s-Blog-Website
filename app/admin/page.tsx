@@ -2,6 +2,7 @@
 
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { getVideoEmbedUrl } from "@/lib/article-media";
 import {
   CATEGORY_META,
@@ -15,6 +16,7 @@ import {
 import {
   ARTICLE_FONT_FAMILIES,
   createCustomFontValue,
+  getArticleFontStack,
 } from "@/lib/article-text-styles";
 import { ArticleMarkdown } from "../components/article-markdown";
 import KanbanBoard from "../components/kanban-board";
@@ -101,6 +103,70 @@ function removeUploadedImageMarkdown(body: string, url: string): string {
     .trimEnd();
 }
 
+type TextBoxShape = "rounded" | "square" | "pill";
+
+interface TextStyleDirectiveRange {
+  start: number;
+  end: number;
+  contentStart: number;
+  contentEnd: number;
+  attributes: string;
+}
+
+function findTextStyleDirectiveRange(
+  body: string,
+  selectionStart: number,
+  selectionEnd: number,
+): TextStyleDirectiveRange | null {
+  const start = body.lastIndexOf(":text[", selectionStart);
+  if (start < 0) return null;
+
+  const contentStart = start + ":text[".length;
+  let depth = 1;
+  let escaped = false;
+  let contentEnd = -1;
+
+  for (let index = contentStart; index < body.length; index += 1) {
+    const character = body[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (character === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (character === "[") depth += 1;
+    if (character === "]") {
+      depth -= 1;
+      if (depth === 0) {
+        contentEnd = index;
+        break;
+      }
+    }
+  }
+
+  if (
+    contentEnd < 0 ||
+    selectionStart < contentStart ||
+    selectionEnd > contentEnd ||
+    body[contentEnd + 1] !== "{"
+  ) {
+    return null;
+  }
+
+  const attributesEnd = body.indexOf("}", contentEnd + 2);
+  if (attributesEnd < 0) return null;
+
+  return {
+    start,
+    end: attributesEnd + 1,
+    contentStart,
+    contentEnd,
+    attributes: body.slice(contentEnd + 2, attributesEnd),
+  };
+}
+
 const starterBody = POST_FORMAT_TEMPLATES.guide;
 
 function slugFromTitle(title: string) {
@@ -151,6 +217,9 @@ export default function AdminPage() {
   const [textColor, setTextColor] = useState("#1d4ed8");
   const [textWeight, setTextWeight] = useState(400);
   const [textItalic, setTextItalic] = useState(false);
+  const [textBackgroundEnabled, setTextBackgroundEnabled] = useState(false);
+  const [textBackgroundColor, setTextBackgroundColor] = useState("#dbeafe");
+  const [textBoxShape, setTextBoxShape] = useState<TextBoxShape>("rounded");
   const [selectedTextRange, setSelectedTextRange] = useState<{
     start: number;
     end: number;
@@ -424,11 +493,37 @@ export default function AdminPage() {
     const uploadedFontAttributes = uploadedFont
       ? ` fontUrl="${uploadedFont.url}" fontName="${encodeURIComponent(uploadedFont.name)}"`
       : "";
-    const styledText = `:text[${escapedText}]{font="${fontValue}"${uploadedFontAttributes} size="${textSize}" color="${textColor}" weight="${textWeight}" italic="${textItalic}"}`;
+    const boxAttributes = textBackgroundEnabled
+      ? ` background="${textBackgroundColor}" shape="${textBoxShape}"`
+      : "";
+    const styleAttributes = `font="${fontValue}"${uploadedFontAttributes} size="${textSize}" color="${textColor}" weight="${textWeight}" italic="${textItalic}"${boxAttributes}`;
+    const styledText = `:text[${escapedText}]{${styleAttributes}}`;
+    const existingDirective = findTextStyleDirectiveRange(
+      post.body,
+      selectionStart,
+      selectionEnd,
+    );
+    let replaceStart = selectionStart;
+    let replaceEnd = selectionEnd;
+    let replacement = styledText;
+
+    if (existingDirective) {
+      const before = post.body.slice(existingDirective.contentStart, selectionStart);
+      const after = post.body.slice(selectionEnd, existingDirective.contentEnd);
+      const preservedBefore = before
+        ? `:text[${before}]{${existingDirective.attributes}}`
+        : "";
+      const preservedAfter = after
+        ? `:text[${after}]{${existingDirective.attributes}}`
+        : "";
+      replaceStart = existingDirective.start;
+      replaceEnd = existingDirective.end;
+      replacement = `${preservedBefore}${styledText}${preservedAfter}`;
+    }
     const body =
-      post.body.slice(0, selectionStart) +
-      styledText +
-      post.body.slice(selectionEnd);
+      post.body.slice(0, replaceStart) +
+      replacement +
+      post.body.slice(replaceEnd);
     setPost({ ...post, body });
     selectedTextRangeRef.current = null;
     setSelectedTextRange(null);
@@ -599,7 +694,7 @@ export default function AdminPage() {
     return (
       <main className="admin-page">
         <div className="admin-topbar">
-          <a className="logo" href="/">Mowarson<span>Developer</span></a>
+          <a className="logo" href="/">Mowarson <span>Developer</span></a>
           <a href="/">View blog</a>
         </div>
         <section className="admin-login">
@@ -622,11 +717,41 @@ export default function AdminPage() {
     ),
   ];
   const availableUploadedFonts = getAvailableUploadedFonts(post.body, uploadedFonts);
+  const selectedStyleText = selectedTextRange
+    ? post.body.slice(selectedTextRange.start, selectedTextRange.end).trim()
+    : "";
+  const previewFontValue =
+    textFont === "custom"
+      ? createCustomFontValue(customFont) ?? "system"
+      : textFont;
+  const previewFont = availableUploadedFonts.find(
+    (font) => textFont === `uploaded:${font.id}`,
+  );
+  const textStylePreview: CSSProperties = {
+    fontFamily: getArticleFontStack(previewFontValue) ?? undefined,
+    fontSize: `${textSize}px`,
+    fontWeight: textWeight,
+    fontStyle: textItalic ? "italic" : "normal",
+    color: textColor,
+    fontSynthesis: "weight style",
+    ...(textBackgroundEnabled
+      ? {
+          backgroundColor: textBackgroundColor,
+          borderRadius:
+            textBoxShape === "pill"
+              ? "999px"
+              : textBoxShape === "rounded"
+                ? "0.55rem"
+                : "0",
+          padding: "0.12em 0.38em",
+        }
+      : {}),
+  };
 
   return (
     <main className="admin-page">
       <div className="admin-topbar">
-        <a className="logo" href="/">Mowarson<span>Developer</span></a>
+        <a className="logo" href="/">Mowarson <span>Developer</span></a>
         <div className="admin-account">
           <span>Signed in as {session.user?.name || "blog editor"}</span>
           <button className="text-button" type="button" onClick={() => signOut({ callbackUrl: "/admin" })}>
@@ -996,15 +1121,74 @@ export default function AdminPage() {
                     />
                     Italic
                   </label>
+                  <label className="media-italic-toggle">
+                    <input
+                      type="checkbox"
+                      checked={textBackgroundEnabled}
+                      onChange={(event) =>
+                        setTextBackgroundEnabled(event.target.checked)
+                      }
+                    />
+                    Background box
+                  </label>
+                  {textBackgroundEnabled && (
+                    <>
+                      <label className="media-input-label">
+                        Background color
+                        <input
+                          type="color"
+                          value={textBackgroundColor}
+                          onChange={(event) =>
+                            setTextBackgroundColor(event.target.value)
+                          }
+                        />
+                      </label>
+                      <label className="media-input-label">
+                        Box shape
+                        <select
+                          value={textBoxShape}
+                          onChange={(event) =>
+                            setTextBoxShape(event.target.value as TextBoxShape)
+                          }
+                        >
+                          <option value="rounded">Rounded</option>
+                          <option value="square">Square</option>
+                          <option value="pill">Pill</option>
+                        </select>
+                      </label>
+                    </>
+                  )}
                   <button
                     type="button"
                     className="kb-chip"
                     disabled={editorPreview}
                     onClick={applyTextStyle}
                   >
-                    Apply to selection
+                    Apply / update selection
                   </button>
-                  <span className="media-help">Select text in Write mode first.</span>
+                  <span className="media-help">
+                    Select text in Write mode. Select styled text again to update it.
+                  </span>
+                  {previewFont && (
+                    <style>
+                      {`@font-face{font-family:"article-font-${previewFont.id}";src:url("${previewFont.url}");font-weight:400;font-display:swap;}`}
+                    </style>
+                  )}
+                  <div className="text-style-preview" aria-live="polite">
+                    <div className="text-style-preview-heading">
+                      <div>
+                        <strong>Live style preview</strong>
+                        <span>Change the controls to compare options before applying.</span>
+                      </div>
+                      <span className="text-style-preview-size">{textSize}px</span>
+                    </div>
+                    <div className="text-style-preview-swatch">
+                      <span style={textStylePreview}>
+                        {selectedStyleText ||
+                          "Select a phrase in Write mode to preview your formatting."}
+                      </span>
+                    </div>
+                  </div>
                 </div>
                 <div className="editor-toolbar-group">
                   <label className="media-input-label">

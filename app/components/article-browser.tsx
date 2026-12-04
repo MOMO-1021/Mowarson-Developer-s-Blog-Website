@@ -81,9 +81,12 @@ export function ArticleBrowser({ posts }: { posts: ArticleCardData[] }) {
           </p>
           <h2>Latest articles</h2>
         </div>
-        <p className="article-count">
-          {visiblePosts.length} {visiblePosts.length === 1 ? "article" : "articles"}
-        </p>
+        <div className="article-count" aria-live="polite" aria-atomic="true">
+          <span className="article-count-value">{visiblePosts.length}</span>
+          <span className="article-count-label">
+            {visiblePosts.length === 1 ? "article" : "articles"}
+          </span>
+        </div>
       </div>
       <div className="article-tools">
         <div className="article-tools-row">
@@ -116,18 +119,27 @@ export function ArticleBrowser({ posts }: { posts: ArticleCardData[] }) {
             </select>
           )}
         </div>
-        <div className="category-list" role="group" aria-label="Filter by topic">
-          {categories.map((category) => (
-            <button
-              className={`category-chip${activeCategory === category.value ? " active" : ""}`}
-              type="button"
-              key={category.value}
-              aria-pressed={activeCategory === category.value}
-              onClick={() => setActiveCategory(category.value)}
-            >
-              {category.label}
-            </button>
-          ))}
+        <div className="topic-filter">
+          <div className="topic-filter-heading">
+            <div>
+              <span className="topic-filter-eyebrow">Explore the journal</span>
+              <strong>Browse by topic</strong>
+            </div>
+            <span className="topic-filter-total">{postCategories.length} topics</span>
+          </div>
+          <div className="category-list" role="group" aria-label="Filter by topic">
+            {categories.map((category) => (
+              <button
+                className={`category-chip${activeCategory === category.value ? " active" : ""}`}
+                type="button"
+                key={category.value}
+                aria-pressed={activeCategory === category.value}
+                onClick={() => setActiveCategory(category.value)}
+              >
+                {category.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       {visiblePosts.length ? (

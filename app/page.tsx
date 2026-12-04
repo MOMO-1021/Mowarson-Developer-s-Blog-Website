@@ -58,13 +58,13 @@ export default async function HomePage() {
               <div className="author-lockup">
                 <Image
                   src="/assets/mowarson.jpg"
-                  alt="Mowarson"
+                  alt="Mowarson Developer"
                   width={56}
                   height={56}
                   priority
                 />
                 <div>
-                  <strong>Mowarson</strong>
+                  <strong>Mowarson Developer</strong>
                   <span>SEO Web Developer</span>
                 </div>
               </div>

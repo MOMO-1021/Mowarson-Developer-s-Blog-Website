@@ -54,12 +54,28 @@
         "description": "Practical advice on web design and SEO to help businesses get discovered, earn trust, and win clients.",
         "url": "https://mowarsondeveloper-blog-website.netlify.app/",
         "author": {
-          "@type": "Person",
-          "@id": "https://mowarsondeveloper-blog-website.netlify.app/#author",
-          "name": "Mowarson",
-          "jobTitle": "SEO Web Developer",
-          "description": "I help businesses improve online visibility so prospective customers can discover them, build trust, and become paying clients through SEO-optimized websites and monthly SEO packages, including Local Business SEO, Technical SEO, and SEO blogging.",
-          "url": "https://mowarsondeveloper.netlify.app/about.html",
+          "@type": "Organization",
+          "@id": "https://mowarsondeveloper-blog-website.netlify.app/#organization",
+          "name": "Mowarson Developer",
+          "description": "Mowarson Developer helps businesses improve online visibility so prospective customers can discover them, build trust, and become paying clients through SEO-optimized websites and monthly SEO packages, including Local Business SEO, Technical SEO, and SEO blogging.",
+          "url": "https://mowarsondeveloper.netlify.app/",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://mowarsondeveloper.netlify.app/assets/favicon.png"
+          },
+          "knowsAbout": [
+            "Web Design",
+            "Technical SEO",
+            "Local SEO",
+            "On-Page SEO",
+            "Keyword Research",
+            "Search Intent",
+            "Content and SEO Copywriting",
+            "Off-Page SEO",
+            "Analytics & Reporting",
+            "GEO",
+            "AEO"
+          ],
           "sameAs": [
             "https://www.linkedin.com/in/mowarson-developer-298404302/",
             "https://www.instagram.com/mowarson_developer/",
@@ -90,12 +106,28 @@
             "datePublished": "2026-11-19",
             "dateModified": "2026-11-19",
             "author": {
-              "@type": "Person",
-              "@id": "https://mowarsondeveloper-blog-website.netlify.app/#author",
-              "name": "Mowarson",
-              "jobTitle": "SEO Web Developer",
-              "description": "I help businesses improve online visibility so prospective customers can discover them, build trust, and become paying clients through SEO-optimized websites and monthly SEO packages, including Local Business SEO, Technical SEO, and SEO blogging.",
-              "url": "https://mowarsondeveloper.netlify.app/about.html",
+              "@type": "Organization",
+              "@id": "https://mowarsondeveloper-blog-website.netlify.app/#organization",
+              "name": "Mowarson Developer",
+              "description": "Mowarson Developer helps businesses improve online visibility so prospective customers can discover them, build trust, and become paying clients through SEO-optimized websites and monthly SEO packages, including Local Business SEO, Technical SEO, and SEO blogging.",
+              "url": "https://mowarsondeveloper.netlify.app/",
+              "logo": {
+                "@type": "ImageObject",
+                "url": "https://mowarsondeveloper.netlify.app/assets/favicon.png"
+              },
+              "knowsAbout": [
+                "Web Design",
+                "Technical SEO",
+                "Local SEO",
+                "On-Page SEO",
+                "Keyword Research",
+                "Search Intent",
+                "Content and SEO Copywriting",
+                "Off-Page SEO",
+                "Analytics & Reporting",
+                "GEO",
+                "AEO"
+              ],
               "sameAs": [
                 "https://www.linkedin.com/in/mowarson-developer-298404302/",
                 "https://www.instagram.com/mowarson_developer/",
@@ -112,7 +144,7 @@
     <header class="site-header">
       <div class="container header-inner">
         <a class="logo" href="index.html" aria-label="Mowarson Developer home">
-          Mowarson<span>Developer</span>
+          Mowarson <span>Developer</span>
         </a>
         <button
           class="menu-toggle"
@@ -167,24 +199,37 @@
             </p>
             <h2>Latest articles</h2>
           </div>
-          <p class="article-count"><span id="visible-count">1</span> article</p>
+          <div class="article-count" aria-live="polite" aria-atomic="true">
+            <span class="article-count-value" id="visible-count">1</span>
+            <span class="article-count-label" id="visible-count-label">article</span>
+          </div>
         </div>
 
         <div class="article-tools">
-          <label class="search-box">
-            <span class="sr-only">Search articles</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="11" cy="11" r="7"></circle>
-              <path d="m16 16 4 4"></path>
-            </svg>
-            <input
-              id="article-search"
-              type="search"
-              placeholder="Search articles..."
-              autocomplete="off"
-            />
-          </label>
-          <div class="category-list" role="group" aria-label="Filter by topic">
+          <div class="article-tools-row">
+            <label class="search-box">
+              <span class="sr-only">Search articles</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"></circle>
+                <path d="m16 16 4 4"></path>
+              </svg>
+              <input
+                id="article-search"
+                type="search"
+                placeholder="Search articles..."
+                autocomplete="off"
+              />
+            </label>
+          </div>
+          <div class="topic-filter">
+            <div class="topic-filter-heading">
+              <div>
+                <span class="topic-filter-eyebrow">Explore the journal</span>
+                <strong>Browse by topic</strong>
+              </div>
+              <span class="topic-filter-total">11 topics</span>
+            </div>
+            <div class="category-list" role="group" aria-label="Filter by topic">
             <button
               class="category-chip active"
               type="button"
@@ -246,6 +291,7 @@
             <button class="category-chip" type="button" data-category="aeo" aria-pressed="false">
               AEO
             </button>
+            </div>
           </div>
         </div>
 
@@ -308,7 +354,7 @@
     <footer class="site-footer">
       <div class="container footer-inner">
         <a class="logo logo-footer" href="index.html"
-          >Mowarson<span>Developer</span></a
+          >Mowarson <span>Developer</span></a
         >
         <p>Thoughtful websites. Clearer brands. Better growth.</p>
         <div class="footer-links">

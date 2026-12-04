@@ -24,6 +24,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const searchInput = document.querySelector("#article-search");
     const filterButtons = [...document.querySelectorAll(".category-chip")];
     const count = document.querySelector("#visible-count");
+    const countLabel = document.querySelector("#visible-count-label");
     const emptyState = document.querySelector("#empty-state");
     let activeCategory = "all";
 
@@ -40,6 +41,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       count.textContent = String(visible);
+      if (countLabel) countLabel.textContent = visible === 1 ? "article" : "articles";
       emptyState.hidden = visible !== 0;
     };
 

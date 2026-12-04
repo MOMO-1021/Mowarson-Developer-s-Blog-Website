@@ -5,7 +5,7 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="container footer-inner">
         <Link className="logo logo-footer" href="/">
-          Mowarson<span>Developer</span>
+          Mowarson <span>Developer</span>
         </Link>
         <p>Thoughtful websites. Clearer brands. Better growth.</p>
         <div className="footer-links">

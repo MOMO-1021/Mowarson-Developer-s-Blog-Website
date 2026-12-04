@@ -43,7 +43,7 @@ export async function generateMetadata({
           description: post.excerpt,
           url: `${getSiteUrl()}/articles/${post.slug}`,
           publishedTime: post.date,
-          authors: ["Mowarson"],
+          authors: ["Mowarson Developer"],
         },
       }
     : { title: "Article not found" };
@@ -111,7 +111,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                 height={36}
                 priority
               />
-              <span>By <strong>Mowarson</strong></span>
+              <span>By <strong>Mowarson Developer</strong></span>
               <span aria-hidden="true">·</span>
               <time dateTime={post.date}>{displayDate}</time>
               <span aria-hidden="true">·</span>
@@ -145,12 +145,12 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             <section className="author-box" aria-label="About the author">
               <Image
                 src="/assets/mowarson.jpg"
-                alt="Mowarson"
+                alt="Mowarson Developer"
                 width={58}
                 height={58}
               />
               <div>
-                <h2>About Mowarson</h2>
+                <h2>About Mowarson Developer</h2>
                 <p>
                   I help businesses improve online visibility so prospective
                   customers can discover them, build trust, and become paying
@@ -163,7 +163,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  More about Mowarson <span aria-hidden="true">↗</span>
+                  More about Mowarson Developer <span aria-hidden="true">↗</span>
                 </a>
               </div>
             </section>

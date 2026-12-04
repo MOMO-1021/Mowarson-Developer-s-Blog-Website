@@ -14,13 +14,17 @@ export const siteName = "The Mowarson Developer Journal";
 export const siteDescription =
   "Practical advice on web design and SEO to help businesses get discovered, earn trust, and win clients.";
 
-export const author = {
-  "@type": "Person",
-  name: "Mowarson",
-  jobTitle: "SEO Web Developer",
+const brandOrganization = {
+  "@type": "Organization",
+  name: "Mowarson Developer",
   description:
-    "I help businesses improve online visibility so prospective customers can discover them, build trust, and become paying clients through SEO-optimized websites and monthly SEO packages, including Local Business SEO, Technical SEO, and SEO blogging.",
-  url: "https://mowarsondeveloper.netlify.app/about.html",
+    "Mowarson Developer helps businesses improve online visibility so prospective customers can discover them, build trust, and become paying clients through SEO-optimized websites and monthly SEO packages, including Local Business SEO, Technical SEO, and SEO blogging.",
+  url: "https://mowarsondeveloper.netlify.app/",
+  logo: {
+    "@type": "ImageObject",
+    url: "https://mowarsondeveloper.netlify.app/assets/favicon.png",
+  },
+  knowsAbout: postCategories.map((category) => CATEGORY_META[category].label),
   sameAs: [
     "https://www.linkedin.com/in/mowarson-developer-298404302/",
     "https://www.instagram.com/mowarson_developer/",
@@ -28,10 +32,10 @@ export const author = {
   ],
 };
 
-function authorSchema() {
+function brandSchema() {
   return {
-    ...author,
-    "@id": `${getSiteUrl()}/#author`,
+    ...brandOrganization,
+    "@id": `${getSiteUrl()}/#organization`,
   };
 }
 
@@ -47,7 +51,7 @@ export function createWebsiteSchema() {
     name: siteName,
     description: siteDescription,
     url: getSiteUrl(),
-    publisher: authorSchema(),
+    publisher: brandSchema(),
   };
 }
 
@@ -59,7 +63,7 @@ export function createBlogSchema(posts: BlogPost[]) {
     name: siteName,
     description: siteDescription,
     url: getSiteUrl(),
-    author: authorSchema(),
+    author: brandSchema(),
     about: postCategories.map((category) => ({
       "@type": "Thing",
       name: CATEGORY_META[category].label,
@@ -73,7 +77,7 @@ export function createBlogSchema(posts: BlogPost[]) {
       articleSection: CATEGORY_META[post.category].label,
       datePublished: post.date,
       dateModified: post.date,
-      author: authorSchema(),
+      author: brandSchema(),
     })),
   };
 }
@@ -95,7 +99,7 @@ export function createArticleSchema(post: BlogPost) {
     isPartOf: {
       "@id": `${getSiteUrl()}/#blog`,
     },
-    author: authorSchema(),
+    author: brandSchema(),
     datePublished: post.date,
     dateModified: post.date,
     articleSection: CATEGORY_META[post.category].label,

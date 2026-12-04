@@ -49,6 +49,9 @@ const remarkArticleTextStyles: Plugin<[], Root> = () => (tree) => {
         const font = typeof attributes.font === "string" ? attributes.font : "";
         const size = Number(attributes.size);
         const color = typeof attributes.color === "string" ? attributes.color : "";
+        const background =
+          typeof attributes.background === "string" ? attributes.background : "";
+        const shape = typeof attributes.shape === "string" ? attributes.shape : "";
         const weight = Number(attributes.weight);
         const classNames = ["article-text-style"];
 
@@ -66,6 +69,12 @@ const remarkArticleTextStyles: Plugin<[], Root> = () => (tree) => {
         }
         if (/^#[0-9a-fA-F]{6}$/.test(color)) {
           classNames.push(`color-${color.slice(1)}`);
+        }
+        if (/^#[0-9a-fA-F]{6}$/.test(background)) {
+          classNames.push(`background-${background.slice(1)}`);
+        }
+        if (["rounded", "square", "pill"].includes(shape)) {
+          classNames.push(`shape-${shape}`);
         }
 
         directive.data = {
@@ -312,6 +321,12 @@ export function ArticleMarkdown({ content }: { content: string }) {
             const fontClass = classes.find((name) => name.startsWith("font-"));
             const sizeClass = classes.find((name) => /^size-\d+$/.test(name));
             const colorClass = classes.find((name) => /^color-[0-9a-fA-F]{6}$/.test(name));
+            const backgroundClass = classes.find((name) =>
+              /^background-[0-9a-fA-F]{6}$/.test(name),
+            );
+            const shapeClass = classes.find((name) =>
+              /^shape-(rounded|square|pill)$/.test(name),
+            );
             const weightClass = classes.find((name) => /^weight-[1-9]\d{2}$/.test(name));
             const style: React.CSSProperties = { fontSynthesis: "weight style" };
 
@@ -327,6 +342,15 @@ export function ArticleMarkdown({ content }: { content: string }) {
             if (colorClass) style.color = `#${colorClass.slice(6)}`;
             if (weightClass) style.fontWeight = Number(weightClass.slice(7));
             if (classes.includes("italic")) style.fontStyle = "italic";
+            if (backgroundClass) {
+              style.backgroundColor = `#${backgroundClass.slice(11)}`;
+              style.padding = "0.12em 0.38em";
+            }
+            if (backgroundClass && shapeClass) {
+              const shape = shapeClass.slice(6);
+              style.borderRadius =
+                shape === "pill" ? "999px" : shape === "rounded" ? "0.55rem" : "0";
+            }
 
             return <span style={style}>{children}</span>;
           },
