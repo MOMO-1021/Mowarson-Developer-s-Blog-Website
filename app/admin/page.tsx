@@ -18,7 +18,7 @@ import {
   createCustomFontValue,
   getArticleFontStack,
 } from "@/lib/article-text-styles";
-import { ArticleMarkdown } from "../components/article-markdown";
+import { ArticleMarkdown } from "../components/article-markdown-client";
 import { InfographicEditor } from "../components/infographic-editor";
 import KanbanBoard from "../components/kanban-board";
 

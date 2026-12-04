@@ -12,7 +12,7 @@ import {
   type InfographicAppearance,
   type InfographicType,
 } from "@/lib/article-infographics";
-import { ArticleMarkdown } from "./article-markdown";
+import { ArticleMarkdown } from "./article-markdown-client";
 import {
   FORMAT_LABELS,
   POST_FORMAT_TEMPLATES,
