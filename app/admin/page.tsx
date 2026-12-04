@@ -50,7 +50,7 @@ interface UploadedArticleFont {
 
 function getUploadedArticleImages(body: string): UploadedArticleImage[] {
   const pattern =
-    /!\[([^\r\n]*?)\]\((\/blog-media\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|gif))\)/g;
+    /!\[([^\r\n]*?)\]\((\/blog-media\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|gif))(?:\s+"dimensions=\d+x\d+")?\)/g;
   const images: UploadedArticleImage[] = [];
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(body)) !== null) {
@@ -99,7 +99,13 @@ function getAvailableUploadedFonts(
 function removeUploadedImageMarkdown(body: string, url: string): string {
   const escapedUrl = url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return body
-    .replace(new RegExp(`!\\[[^\\r\\n]*?\\]\\(${escapedUrl}\\)`, "g"), "")
+    .replace(
+      new RegExp(
+        `!\\[[^\\r\\n]*?\\]\\(${escapedUrl}(?:\\s+"dimensions=\\d+x\\d+")?\\)`,
+        "g",
+      ),
+      "",
+    )
     .replace(/\n{3,}/g, "\n\n")
     .trimEnd();
 }
@@ -606,6 +612,10 @@ export default function AdminPage() {
     setError("");
     setMessage("");
     try {
+      const bitmap = await createImageBitmap(selectedImage);
+      const { width, height } = bitmap;
+      bitmap.close();
+
       const formData = new FormData();
       formData.set("file", selectedImage);
       const response = await fetch("/api/admin/media", { method: "POST", body: formData });
@@ -618,7 +628,9 @@ export default function AdminPage() {
         .replace(/\\/g, "\\\\")
         .replace(/\[/g, "\\[")
         .replace(/\]/g, "\\]");
-      appendToArticle(`![${safeAlt}](${result.url})`);
+      appendToArticle(
+        `![${safeAlt}](${result.url} "dimensions=${width}x${height}")`,
+      );
       setMessage("Image uploaded and added to your article.");
       setImageAlt("");
       setSelectedImage(null);
@@ -1242,7 +1254,7 @@ export default function AdminPage() {
                       );
                       return (
                         <div className="media-photo-item" key={image.url}>
-                          <img src={image.url} alt={image.alt} />
+                          <img src={image.url} alt={image.alt} width={42} height={42} />
                           <span>{image.alt || "Uploaded photo"}</span>
                           <button
                             type="button"

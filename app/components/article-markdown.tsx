@@ -387,10 +387,28 @@ export function ArticleMarkdown({ content }: { content: string }) {
             return <h3 id={id}>{children}</h3>;
           },
           img({ src, alt, title }) {
+            const dimensions = title?.match(/^dimensions=(\d+)x(\d+)$/);
+            const parsedWidth = Number(dimensions?.[1]);
+            const parsedHeight = Number(dimensions?.[2]);
+            const hasDimensions =
+              Number.isSafeInteger(parsedWidth) &&
+              parsedWidth > 0 &&
+              Number.isSafeInteger(parsedHeight) &&
+              parsedHeight > 0;
+            const width = hasDimensions ? parsedWidth : 1200;
+            const height = hasDimensions ? parsedHeight : 675;
+
             return (
               <figure className="post-image">
-                <img src={src} alt={alt ?? ""} loading="lazy" decoding="async" />
-                {title && <figcaption>{title}</figcaption>}
+                <img
+                  src={src}
+                  alt={alt ?? ""}
+                  width={width}
+                  height={height}
+                  loading="lazy"
+                  decoding="async"
+                />
+                {title && !dimensions && <figcaption>{title}</figcaption>}
               </figure>
             );
           },
