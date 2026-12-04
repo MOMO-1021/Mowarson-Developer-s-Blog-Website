@@ -1,7 +1,7 @@
 "use client";
 
 import { signIn, signOut, useSession } from "next-auth/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getVideoEmbedUrl } from "@/lib/article-media";
 import {
   CATEGORY_META,
@@ -28,6 +28,34 @@ interface AdminPost {
   readingTime: number;
   draft: boolean;
   body: string;
+}
+
+interface UploadedArticleImage {
+  alt: string;
+  url: string;
+}
+
+function getUploadedArticleImages(body: string): UploadedArticleImage[] {
+  const pattern =
+    /!\[([^\r\n]*?)\]\((\/blog-media\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|gif))\)/g;
+  const images: UploadedArticleImage[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(body)) !== null) {
+    const alt = match[1];
+    const url = match[2];
+    if (!images.some((image) => image.url === url)) {
+      images.push({ alt, url });
+    }
+  }
+  return images;
+}
+
+function removeUploadedImageMarkdown(body: string, url: string): string {
+  const escapedUrl = url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return body
+    .replace(new RegExp(`!\\[[^\\r\\n]*?\\]\\(${escapedUrl}\\)`, "g"), "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trimEnd();
 }
 
 const starterBody = POST_FORMAT_TEMPLATES.guide;
@@ -76,6 +104,9 @@ export default function AdminPage() {
   const [editorPreview, setEditorPreview] = useState(false);
   const [imageAlt, setImageAlt] = useState("");
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [pendingImageDeletes, setPendingImageDeletes] = useState<UploadedArticleImage[]>([]);
+  const [deletingImageUrl, setDeletingImageUrl] = useState<string | null>(null);
+  const imageFileInputRef = useRef<HTMLInputElement>(null);
   const [videoUrl, setVideoUrl] = useState("");
   const [videoTitle, setVideoTitle] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -114,6 +145,7 @@ export default function AdminPage() {
     setShowEditor(true);
     setImageAlt("");
     setSelectedImage(null);
+    if (imageFileInputRef.current) imageFileInputRef.current.value = "";
     setVideoUrl("");
     setVideoTitle("");
     setMessage("");
@@ -126,6 +158,7 @@ export default function AdminPage() {
     setShowEditor(true);
     setImageAlt("");
     setSelectedImage(null);
+    if (imageFileInputRef.current) imageFileInputRef.current.value = "";
     setVideoUrl("");
     setVideoTitle("");
     setMessage("");
@@ -162,6 +195,84 @@ export default function AdminPage() {
     }
   }
 
+  async function deleteArticleImage(image: UploadedArticleImage) {
+    const referencedInArticle = getUploadedArticleImages(post.body).some(
+      (item) => item.url === image.url,
+    );
+    const confirmationDetails = referencedInArticle
+      ? editing
+        ? "The current article edits will be saved before removing the image."
+        : "The image will be removed from the current unsaved article."
+      : "This image is no longer in the current article.";
+    if (
+      !window.confirm(
+        `Delete this photo from the repository${referencedInArticle ? " and remove it from this article" : ""}? ${confirmationDetails} Any other article using this file will also lose it.`,
+      )
+    ) {
+      return;
+    }
+
+    setDeletingImageUrl(image.url);
+    setSaving(true);
+    setError("");
+    setMessage("");
+    let articleUpdated = false;
+    try {
+      if (referencedInArticle) {
+        const updatedPost = {
+          ...post,
+          body: removeUploadedImageMarkdown(post.body, image.url),
+        };
+        if (editing) {
+          const saveResponse = await fetch("/api/admin/posts", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(updatedPost),
+          });
+          const saveResult = await saveResponse.json();
+          if (!saveResponse.ok) {
+            throw new Error(saveResult.error || "The article could not be saved.");
+          }
+        }
+        setPost(updatedPost);
+        if (editing) setEditing(true);
+        articleUpdated = true;
+      }
+
+      const response = await fetch("/api/admin/media", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: image.url }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "The image could not be deleted.");
+      }
+
+      setPendingImageDeletes((current) =>
+        current.filter((item) => item.url !== image.url),
+      );
+      setMessage("Photo deleted from the repository and removed from the article.");
+      await loadPosts();
+    } catch (cause) {
+      if (articleUpdated) {
+        setPendingImageDeletes((current) =>
+          current.some((item) => item.url === image.url) ? current : [...current, image],
+        );
+        setError(
+          `The article was updated, but the image file could not be deleted. Use Retry delete to try again. ${
+            cause instanceof Error ? cause.message : ""
+          }`,
+        );
+      } else {
+        setError(cause instanceof Error ? cause.message : "The image could not be deleted.");
+      }
+    } finally {
+      setDeletingImageUrl(null);
+      setSaving(false);
+    }
+  }
+
   function appendToArticle(markdown: string) {
     setPost((current) => ({
       ...current,
@@ -170,10 +281,6 @@ export default function AdminPage() {
   }
 
   async function uploadImage() {
-    if (!post.slug) {
-      setError("Enter an article title and URL before uploading an image.");
-      return;
-    }
     if (!selectedImage) {
       setError("Choose a photo to upload.");
       return;
@@ -188,7 +295,6 @@ export default function AdminPage() {
     setMessage("");
     try {
       const formData = new FormData();
-      formData.set("slug", post.slug);
       formData.set("file", selectedImage);
       const response = await fetch("/api/admin/media", { method: "POST", body: formData });
       const result = await response.json();
@@ -204,6 +310,7 @@ export default function AdminPage() {
       setMessage("Image uploaded and added to your article.");
       setImageAlt("");
       setSelectedImage(null);
+      if (imageFileInputRef.current) imageFileInputRef.current.value = "";
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The image could not be uploaded.");
     } finally {
@@ -290,6 +397,14 @@ export default function AdminPage() {
       </main>
     );
   }
+
+  const articleImages = getUploadedArticleImages(post.body);
+  const mediaImages = [
+    ...articleImages,
+    ...pendingImageDeletes.filter(
+      (pending) => !articleImages.some((image) => image.url === pending.url),
+    ),
+  ];
 
   return (
     <main className="admin-page">
@@ -560,10 +675,10 @@ export default function AdminPage() {
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp,image/gif"
+                      ref={imageFileInputRef}
                       disabled={uploadingImage}
                       onChange={(event) => {
                         const file = event.target.files?.[0];
-                        event.target.value = "";
                         if (file) {
                           setSelectedImage(file);
                           setError("");
@@ -577,7 +692,7 @@ export default function AdminPage() {
                   <button
                     type="button"
                     className="kb-chip"
-                    disabled={uploadingImage || !post.slug || !selectedImage || !imageAlt.trim()}
+                    disabled={uploadingImage || !selectedImage || !imageAlt.trim()}
                     onClick={() => void uploadImage()}
                   >
                     {uploadingImage ? "Uploading…" : "Upload & insert photo"}
@@ -587,6 +702,34 @@ export default function AdminPage() {
                   </span>
                   <span className="media-help">JPEG, PNG, WebP, or GIF; max 8 MB</span>
                 </div>
+                {mediaImages.length > 0 && (
+                  <div className="media-photo-list" role="group" aria-label="Uploaded photos">
+                    <strong>Photos in this article</strong>
+                    {mediaImages.map((image) => {
+                      const retrying = pendingImageDeletes.some(
+                        (pending) => pending.url === image.url,
+                      );
+                      return (
+                        <div className="media-photo-item" key={image.url}>
+                          <img src={image.url} alt={image.alt} />
+                          <span>{image.alt || "Uploaded photo"}</span>
+                          <button
+                            type="button"
+                            className="media-photo-delete"
+                            disabled={saving || deletingImageUrl === image.url}
+                            onClick={() => void deleteArticleImage(image)}
+                          >
+                            {deletingImageUrl === image.url
+                              ? "Deleting…"
+                              : retrying
+                                ? "Retry delete"
+                                : "Delete"}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 <div className="editor-toolbar-group">
                   <label className="media-input-label">
                     YouTube or Vimeo URL

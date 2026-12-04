@@ -89,7 +89,10 @@ In the editor, add descriptive text and choose **Upload photo** to commit an
 image (JPEG, PNG, WebP, or GIF up to 8 MB) to `public/blog-media/` and insert it
 into the article. Paste a YouTube or Vimeo URL and choose **Embed video** to
 add a responsive embed. The infographic controls insert editable charts and
-visual blocks into the article Markdown.
+visual blocks into the article Markdown. Uploaded photos appear below the
+photo controls; **Delete** removes the image from the article and repository.
+When editing a saved article, its updated content is saved before the image
+file is deleted.
 Use **Delete** in the post list to remove an article after confirming; the
 deletion is committed to GitHub and Netlify redeploys without that article.
 

@@ -1442,6 +1442,63 @@
   font-size: 0.75rem;
 }
 
+.media-photo-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.media-photo-list > strong {
+  color: #475569;
+  font-size: 0.78rem;
+}
+
+.media-photo-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 5px 8px;
+  border: 1px solid #dfe6ef;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.media-photo-item img {
+  width: 42px;
+  height: 42px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.media-photo-item > span {
+  max-width: 180px;
+  overflow: hidden;
+  color: #475569;
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-photo-delete {
+  padding: 5px 8px;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  background: #fff;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.media-photo-delete:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 .editor-toolbar-group .kb-chip:disabled {
   cursor: not-allowed;
   opacity: 0.55;

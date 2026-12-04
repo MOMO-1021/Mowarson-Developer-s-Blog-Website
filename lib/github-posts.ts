@@ -256,11 +256,7 @@ export async function saveRepositoryPost(
   }
 }
 
-export async function uploadRepositoryImage(
-  slug: string,
-  contentType: string,
-  bytes: Buffer,
-): Promise<string> {
+export async function uploadRepositoryImage(contentType: string, bytes: Buffer): Promise<string> {
   const extensions: Record<string, string> = {
     "image/jpeg": "jpg",
     "image/png": "png",
@@ -293,12 +289,12 @@ export async function uploadRepositoryImage(
     throw new GitHubError("The selected file is not a valid image of that type.", 400);
   }
 
-  const filePath = `public/blog-media/${slug}/${randomUUID()}.${extension}`;
+  const filePath = `public/blog-media/${randomUUID()}.${extension}`;
   const response = await requestGitHub(apiUrl(filePath), {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      message: `Add image for ${slug}`,
+      message: "Add article image",
       content: bytes.toString("base64"),
       branch: config().branch,
     }),
@@ -308,6 +304,41 @@ export async function uploadRepositoryImage(
   }
 
   return `/${filePath.replace(/^public\//, "")}`;
+}
+
+export async function deleteRepositoryImage(publicUrl: string): Promise<void> {
+  const match = publicUrl.match(
+    /^\/blog-media\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(jpg|png|webp|gif)$/,
+  );
+  if (!match) {
+    throw new GitHubError("The uploaded image path is invalid.", 400);
+  }
+
+  const { branch } = config();
+  const filePath = `public${publicUrl}`;
+  const fileUrl = `${apiUrl(filePath)}?ref=${encodeURIComponent(branch)}`;
+  const fileResponse = await requestGitHub(fileUrl);
+  if (fileResponse.status === 404) {
+    return;
+  }
+
+  const file = (await fileResponse.json()) as GitHubFile;
+  if (!file.sha) {
+    throw new Error("GitHub did not return the image's file hash.");
+  }
+
+  const response = await requestGitHub(apiUrl(filePath), {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: "Delete article image",
+      sha: file.sha,
+      branch,
+    }),
+  });
+  if (!response.ok) {
+    throw new GitHubError("GitHub rejected the image deletion.", response.status);
+  }
 }
 
 export async function deleteRepositoryPost(slug: string): Promise<void> {
