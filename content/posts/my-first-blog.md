@@ -1,14 +1,14 @@
 ---
 title: My First Blog
 excerpt: >-
-  I help businesses get discovered online, build trust, and turn prospective
-  customers into paying clients with SEO-focused websites and ongoing SEO.
+  I want to be a Specialist on creating SEO-Optimized Websites and so, I have
+  started Blogging and sharing my tips & insights
 category: web-design
-postCode: WD-01
-format: field-note
 date: '2026-11-19'
 readingTime: 2
 draft: false
+format: field-note
+postCode: WD-01
 ---
 I help businesses improve their online visibility so prospective customers can
 discover them, build trust, and become paying clients. My work combines
