@@ -321,6 +321,7 @@ function getUploadedFontFaceCss(content: string): string {
 
 export function ArticleMarkdown({ content }: { content: string }) {
   const fontFaceCss = getUploadedFontFaceCss(content);
+  let renderedImageCount = 0;
   return (
     <>
       {fontFaceCss && <style>{fontFaceCss}</style>}
@@ -387,6 +388,7 @@ export function ArticleMarkdown({ content }: { content: string }) {
             return <h3 id={id}>{children}</h3>;
           },
           img({ src, alt, title }) {
+            const isFirstImage = renderedImageCount++ === 0;
             const dimensions = title?.match(/^dimensions=(\d+)x(\d+)$/);
             const parsedWidth = Number(dimensions?.[1]);
             const parsedHeight = Number(dimensions?.[2]);
@@ -405,7 +407,7 @@ export function ArticleMarkdown({ content }: { content: string }) {
                   alt={alt ?? ""}
                   width={width}
                   height={height}
-                  loading="lazy"
+                  loading={isFirstImage ? "eager" : "lazy"}
                   decoding="async"
                 />
                 {title && !dimensions && <figcaption>{title}</figcaption>}

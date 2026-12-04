@@ -61,7 +61,7 @@ export default async function HomePage() {
                   alt="Mowarson Developer"
                   width={56}
                   height={56}
-                  priority
+                  loading="eager"
                 />
                 <div>
                   <strong>Mowarson Developer</strong>

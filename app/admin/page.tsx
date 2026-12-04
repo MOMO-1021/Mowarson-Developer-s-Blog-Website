@@ -1254,7 +1254,14 @@ export default function AdminPage() {
                       );
                       return (
                         <div className="media-photo-item" key={image.url}>
-                          <img src={image.url} alt={image.alt} width={42} height={42} />
+                          <img
+                            src={image.url}
+                            alt={image.alt}
+                            width={42}
+                            height={42}
+                            loading="lazy"
+                            decoding="async"
+                          />
                           <span>{image.alt || "Uploaded photo"}</span>
                           <button
                             type="button"

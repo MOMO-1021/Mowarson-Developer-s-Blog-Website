@@ -109,7 +109,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                 alt=""
                 width={36}
                 height={36}
-                priority
+                loading="eager"
               />
               <span>By <strong>Mowarson Developer</strong></span>
               <span aria-hidden="true">·</span>
@@ -148,6 +148,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                 alt="Mowarson Developer"
                 width={58}
                 height={58}
+                loading="lazy"
               />
               <div>
                 <h2>About Mowarson Developer</h2>
