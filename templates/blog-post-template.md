@@ -63,6 +63,13 @@ Videos can also be added by inserting this block into the article Markdown:
 }
 ```
 
+To style selected text in the dashboard, use **Font face**, **Size**, and
+**Text color**, then choose **Apply to selection**. The equivalent Markdown is:
+
+```markdown
+:text[styled words]{font="georgia" size="24" color="#1d4ed8"}
+```
+
 ## Before vs. After
 
 ```infographic

@@ -12,6 +12,10 @@ import {
   type PostCategory,
   type PostFormat,
 } from "@/lib/blog-taxonomy";
+import {
+  ARTICLE_FONT_FAMILIES,
+  createCustomFontValue,
+} from "@/lib/article-text-styles";
 import { ArticleMarkdown } from "../components/article-markdown";
 import KanbanBoard from "../components/kanban-board";
 
@@ -102,11 +106,16 @@ export default function AdminPage() {
   const [editing, setEditing] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [editorPreview, setEditorPreview] = useState(false);
+  const [textFont, setTextFont] = useState("system");
+  const [customFont, setCustomFont] = useState("");
+  const [textSize, setTextSize] = useState(18);
+  const [textColor, setTextColor] = useState("#1d4ed8");
   const [imageAlt, setImageAlt] = useState("");
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [pendingImageDeletes, setPendingImageDeletes] = useState<UploadedArticleImage[]>([]);
   const [deletingImageUrl, setDeletingImageUrl] = useState<string | null>(null);
   const imageFileInputRef = useRef<HTMLInputElement>(null);
+  const markdownEditorRef = useRef<HTMLTextAreaElement>(null);
   const [videoUrl, setVideoUrl] = useState("");
   const [videoTitle, setVideoTitle] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -278,6 +287,59 @@ export default function AdminPage() {
       ...current,
       body: `${current.body.trimEnd()}\n\n${markdown}\n`,
     }));
+  }
+
+  function applyTextStyle() {
+    const textarea = markdownEditorRef.current;
+    if (editorPreview || !textarea) {
+      setError("Switch to Write mode to select and style text.");
+      return;
+    }
+
+    const { selectionStart, selectionEnd } = textarea;
+    if (selectionStart === selectionEnd) {
+      setError("Select the text you want to style in the article editor.");
+      return;
+    }
+
+    const selectedText = post.body.slice(selectionStart, selectionEnd);
+    if (!selectedText.trim()) {
+      setError("Select some text before applying styles.");
+      return;
+    }
+    if (/\r?\n\s*\r?\n/.test(selectedText)) {
+      setError("Apply styles to one paragraph at a time.");
+      return;
+    }
+
+    const fontValue =
+      textFont === "custom" ? createCustomFontValue(customFont) : textFont;
+    if (!fontValue) {
+      setError("Enter a custom font name using letters, numbers, spaces, or hyphens.");
+      return;
+    }
+    if (!Number.isInteger(textSize) || textSize < 8 || textSize > 72) {
+      setError("Choose a font size between 8 and 72 pixels.");
+      return;
+    }
+
+    const escapedText = selectedText
+      .replace(/\\/g, "\\\\")
+      .replace(/\]/g, "\\]");
+    const styledText = `:text[${escapedText}]{font="${fontValue}" size="${textSize}" color="${textColor}"}`;
+    const body =
+      post.body.slice(0, selectionStart) +
+      styledText +
+      post.body.slice(selectionEnd);
+    setPost({ ...post, body });
+    setError("");
+    setMessage("Text style applied. Save the article to keep this change.");
+    requestAnimationFrame(() => {
+      const editor = markdownEditorRef.current;
+      if (!editor) return;
+      editor.focus();
+      editor.setSelectionRange(selectionStart, selectionStart + styledText.length);
+    });
   }
 
   async function uploadImage() {
@@ -660,6 +722,59 @@ export default function AdminPage() {
                     Live Preview
                   </button>
                 </div>
+                <div className="editor-toolbar-group text-style-controls">
+                  <label className="media-input-label">
+                    Font face
+                    <select
+                      value={textFont}
+                      onChange={(event) => setTextFont(event.target.value)}
+                    >
+                      {ARTICLE_FONT_FAMILIES.map((font) => (
+                        <option key={font.value} value={font.value}>
+                          {font.label}
+                        </option>
+                      ))}
+                      <option value="custom">Custom font…</option>
+                    </select>
+                  </label>
+                  {textFont === "custom" && (
+                    <label className="media-input-label">
+                      Font name
+                      <input
+                        value={customFont}
+                        maxLength={50}
+                        placeholder="e.g. Aptos"
+                        onChange={(event) => setCustomFont(event.target.value)}
+                      />
+                    </label>
+                  )}
+                  <label className="media-input-label">
+                    Size (px)
+                    <input
+                      type="number"
+                      min={8}
+                      max={72}
+                      value={textSize}
+                      onChange={(event) => setTextSize(Number(event.target.value))}
+                    />
+                  </label>
+                  <label className="media-input-label">
+                    Text color
+                    <input
+                      type="color"
+                      value={textColor}
+                      onChange={(event) => setTextColor(event.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="kb-chip"
+                    disabled={editorPreview}
+                    onClick={applyTextStyle}
+                  >
+                    Apply to selection
+                  </button>
+                </div>
                 <div className="editor-toolbar-group">
                   <label className="media-input-label">
                     Image description (required)
@@ -843,6 +958,7 @@ export default function AdminPage() {
                   Article content <span>Markdown, photos, YouTube/Vimeo embeds, callouts, and infographics are supported.</span>
                   <textarea
                     className="markdown-editor"
+                    ref={markdownEditorRef}
                     required
                     value={post.body}
                     onChange={(event) => setPost({ ...post, body: event.target.value })}

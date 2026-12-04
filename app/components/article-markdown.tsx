@@ -2,7 +2,13 @@
 
 import React from "react";
 import ReactMarkdown from "react-markdown";
+import remarkDirective from "remark-directive";
+import type { Root } from "mdast";
+import type { TextDirective } from "mdast-util-directive";
+import type { Node, Parent } from "unist";
+import type { Plugin } from "unified";
 import { getVideoEmbedUrl } from "@/lib/article-media";
+import { getArticleFontStack } from "@/lib/article-text-styles";
 import { headingToId } from "@/lib/blog-taxonomy";
 
 interface StatGridData {
@@ -33,6 +39,43 @@ interface BarChartData {
 }
 
 type InfographicData = StatGridData | ProcessStepsData | ComparisonData | BarChartData;
+
+const remarkArticleTextStyles: Plugin<[], Root> = () => (tree) => {
+  function visit(node: Node) {
+    if (node.type === "textDirective") {
+      const directive = node as TextDirective;
+      if (directive.name === "text") {
+        const attributes = directive.attributes ?? {};
+        const font = typeof attributes.font === "string" ? attributes.font : "";
+        const size = Number(attributes.size);
+        const color = typeof attributes.color === "string" ? attributes.color : "";
+        const classNames = ["article-text-style"];
+
+        if (getArticleFontStack(font)) {
+          classNames.push(`font-${encodeURIComponent(font)}`);
+        }
+        if (Number.isInteger(size) && size >= 8 && size <= 72) {
+          classNames.push(`size-${size}`);
+        }
+        if (/^#[0-9a-fA-F]{6}$/.test(color)) {
+          classNames.push(`color-${color.slice(1)}`);
+        }
+
+        directive.data = {
+          ...directive.data,
+          hName: "span",
+          hProperties: { className: classNames },
+        };
+      }
+    }
+
+    if ("children" in node) {
+      (node as Parent).children.forEach(visit);
+    }
+  }
+
+  return visit(tree);
+};
 
 function VideoBlock({ raw }: { raw: string }) {
   let parsed: unknown;
@@ -231,7 +274,32 @@ function extractNodeText(children: React.ReactNode): string {
 export function ArticleMarkdown({ content }: { content: string }) {
   return (
     <ReactMarkdown
+      remarkPlugins={[remarkDirective, remarkArticleTextStyles]}
       components={{
+        span({ children, className }) {
+          if (!className?.split(/\s+/).includes("article-text-style")) {
+            return <span className={className}>{children}</span>;
+          }
+
+          const classes = className.split(/\s+/);
+          const fontClass = classes.find((name) => name.startsWith("font-"));
+          const sizeClass = classes.find((name) => /^size-\d+$/.test(name));
+          const colorClass = classes.find((name) => /^color-[0-9a-fA-F]{6}$/.test(name));
+          const style: React.CSSProperties = {};
+
+          if (fontClass) {
+            try {
+              const fontStack = getArticleFontStack(decodeURIComponent(fontClass.slice(5)));
+              if (fontStack) style.fontFamily = fontStack;
+            } catch {
+              // Ignore malformed hand-authored font values.
+            }
+          }
+          if (sizeClass) style.fontSize = `${sizeClass.slice(5)}px`;
+          if (colorClass) style.color = `#${colorClass.slice(6)}`;
+
+          return <span style={style}>{children}</span>;
+        },
         h2({ children }) {
           const id = headingToId(extractNodeText(children));
           return (

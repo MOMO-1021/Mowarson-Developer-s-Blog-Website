@@ -1430,6 +1430,28 @@
   font-size: 0.8rem;
 }
 
+.text-style-controls select {
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 1px solid #dfe6ef;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.text-style-controls input[type="number"] {
+  width: 78px;
+}
+
+.text-style-controls input[type="color"] {
+  width: 48px;
+  height: 34px;
+  padding: 3px;
+  cursor: pointer;
+}
+
 .media-file-label input {
   display: block;
   max-width: 220px;
