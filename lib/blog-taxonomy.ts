@@ -1,5 +1,6 @@
 export const postCategories = [
   "web-design",
+  "search-engine-optimization",
   "technical-seo",
   "local-seo",
   "on-page-seo",
@@ -49,6 +50,12 @@ export const CATEGORY_META: Record<
     slugPrefix: "wd-",
     codePrefix: "WD",
     description: "SEO-friendly websites, user experience, and conversion-focused design.",
+  },
+  "search-engine-optimization": {
+    label: "Search Engine Optimization",
+    slugPrefix: "seo-",
+    codePrefix: "SEO",
+    description: "SEO strategy and practical ways to improve organic search visibility.",
   },
   "technical-seo": {
     label: "Technical SEO",
