@@ -106,8 +106,7 @@ export const BLOG_POST_TEMPLATE_ELEMENTS = [
   },
 ] as const;
 
-export const BLOG_POST_BODY_TEMPLATE = `<!-- Draft scaffold: Replace the prompts below before publishing. -->
-[Write: A 50–75 word opening that names the reader's problem and the specific outcome this article promises.]
+export const BLOG_POST_BODY_TEMPLATE = `[Write: A 50–75 word opening that names the reader's problem and the specific outcome this article promises.]
 
 [Write: In no more than three sentences, explain who this is for, what they will be able to do, and what prior knowledge you assume.]
 

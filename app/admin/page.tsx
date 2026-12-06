@@ -23,6 +23,7 @@ import {
 } from "@/lib/article-text-styles";
 import { ArticleMarkdown } from "../components/article-markdown-client";
 import { InfographicEditor } from "../components/infographic-editor";
+import { StructuredArticleEditor } from "../components/structured-article-editor";
 import KanbanBoard from "../components/kanban-board";
 
 interface AdminPost {
@@ -227,6 +228,7 @@ export default function AdminPage() {
   const [editing, setEditing] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [editorPreview, setEditorPreview] = useState(false);
+  const [structuredEditor, setStructuredEditor] = useState(true);
   const [templateGuideOpen, setTemplateGuideOpen] = useState(false);
   const [textFont, setTextFont] = useState("system");
   const [customFont, setCustomFont] = useState("");
@@ -290,6 +292,7 @@ export default function AdminPage() {
     setEditing(false);
     setShowEditor(true);
     setEditorPreview(false);
+    setStructuredEditor(true);
     setImageAlt("");
     setSelectedImage(null);
     selectedTextRangeRef.current = null;
@@ -306,6 +309,7 @@ export default function AdminPage() {
     setEditing(true);
     setShowEditor(true);
     setEditorPreview(false);
+    setStructuredEditor(true);
     setImageAlt("");
     setSelectedImage(null);
     selectedTextRangeRef.current = null;
@@ -451,8 +455,8 @@ export default function AdminPage() {
 
   function applyTextStyle() {
     const textarea = markdownEditorRef.current;
-    if (editorPreview || !textarea) {
-      setError("Switch to Write mode to select and style text.");
+    if (editorPreview || structuredEditor || !textarea) {
+      setError("Switch to Markdown mode to select and style text.");
       return;
     }
 
@@ -877,7 +881,7 @@ export default function AdminPage() {
               </div>
               <div className="admin-form-grid">
                 <label>
-                  Title
+                  Title (H1)
                   <input
                     required
                     maxLength={65}
@@ -1094,10 +1098,23 @@ export default function AdminPage() {
                 <div className="editor-toolbar-group">
                   <button
                     type="button"
-                    className={`editor-mode-btn${!editorPreview ? " is-active" : ""}`}
-                    onClick={() => setEditorPreview(false)}
+                    className={`editor-mode-btn${!editorPreview && structuredEditor ? " is-active" : ""}`}
+                    onClick={() => {
+                      setEditorPreview(false);
+                      setStructuredEditor(true);
+                    }}
                   >
-                    Write
+                    Blocks
+                  </button>
+                  <button
+                    type="button"
+                    className={`editor-mode-btn${!editorPreview && !structuredEditor ? " is-active" : ""}`}
+                    onClick={() => {
+                      setEditorPreview(false);
+                      setStructuredEditor(false);
+                    }}
+                  >
+                    Markdown
                   </button>
                   <button
                     type="button"
@@ -1117,7 +1134,7 @@ export default function AdminPage() {
                   </button>
                 </div>
                 <div
-                  className="editor-toolbar-group text-style-controls"
+                  className={`editor-toolbar-group text-style-controls${structuredEditor ? " is-hidden" : ""}`}
                   onMouseDownCapture={preserveEditorSelection}
                 >
                   <label className="media-input-label">
@@ -1275,13 +1292,13 @@ export default function AdminPage() {
                   <button
                     type="button"
                     className="kb-chip"
-                    disabled={editorPreview}
+                    disabled={editorPreview || structuredEditor}
                     onClick={applyTextStyle}
                   >
                     Apply / update selection
                   </button>
                   <span className="media-help">
-                    Select text in Write mode. Select styled text again to update it.
+                    Select text in Markdown mode. Select styled text again to update it.
                   </span>
                   {previewFont && (
                     <style>
@@ -1299,7 +1316,7 @@ export default function AdminPage() {
                     <div className="text-style-preview-swatch">
                       <span style={textStylePreview}>
                         {selectedStyleText ||
-                          "Select a phrase in Write mode to preview your formatting."}
+                          "Select a phrase in Markdown mode to preview your formatting."}
                       </span>
                     </div>
                   </div>
@@ -1463,9 +1480,16 @@ export default function AdminPage() {
                 <div className="editor-preview post-content">
                   <ArticleMarkdown content={post.body} />
                 </div>
+              ) : structuredEditor ? (
+                <StructuredArticleEditor
+                  body={post.body}
+                  onBodyChange={(body) =>
+                    setPost((current) => ({ ...current, body }))
+                  }
+                />
               ) : (
                 <label className="markdown-label">
-                  Article content <span>Markdown, photos, YouTube/Vimeo embeds, callouts, and infographics are supported.</span>
+                  Markdown source <span>Advanced editing for Markdown, photos, YouTube/Vimeo embeds, callouts, and infographics.</span>
                   <textarea
                     className="markdown-editor"
                     ref={markdownEditorRef}

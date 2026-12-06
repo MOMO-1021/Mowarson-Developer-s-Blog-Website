@@ -102,10 +102,16 @@ deletion is committed to GitHub and Netlify redeploys without that article.
 
 ## Blog post writing template
 
-New dashboard posts start with an editable 15-element Markdown scaffold.
-Choose **15-element template** in the editor to open its separate writing
-reference without switching away from the writing area. Replace every
-`[Write: ...]` and `[Add: ...]` prompt before publishing; the publish API rejects
-posts that still contain them. Post metadata supports a dedicated meta title,
-meta description, and featured image with alt text. Existing posts without
-those optional fields continue to use their title and summary as fallbacks.
+The dashboard opens article content in **Blocks** mode. Choose a block type
+before writing; headings become H2–H6 elements, paragraphs become `<p>` elements,
+and link blocks become `<a>` elements in the published article. The article title
+field is its H1. Blocks can be reordered, changed, or removed. **Markdown** mode
+remains available for advanced editing and existing embeds.
+
+New posts start with editable structural prompts. Choose **15-element template**
+to open its separate writing reference without switching away from the writing
+area. Replace every `[Write: ...]` and `[Add: ...]` prompt before publishing;
+the publish API rejects posts that still contain them. Post metadata supports a
+dedicated meta title, meta description, and featured image with alt text.
+Existing posts without those optional fields continue to use their title and
+summary as fallbacks.
