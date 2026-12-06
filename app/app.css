@@ -567,6 +567,40 @@
   grid-column: 1 / -1;
 }
 
+.featured-image-upload {
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+  padding: 14px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.featured-image-upload label {
+  display: grid;
+  gap: 7px;
+  color: #334155;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.featured-image-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #64748b;
+  font-size: 0.84rem;
+}
+
+.featured-image-preview img {
+  width: 120px;
+  height: 63px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #e2e8f0;
+}
+
 .admin-form-grid input,
 .admin-form-grid select,
 .admin-form-grid textarea,

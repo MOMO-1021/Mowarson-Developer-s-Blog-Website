@@ -85,14 +85,16 @@ After setup, visit `/admin` on the deployed site. **New article** opens the
 editor; use **Save draft** or **Publish article**. Both save a Markdown file in
 `content/posts/`. Drafts are excluded from the public blog. Publishing a post
 commits it to `main`, which triggers a Netlify deploy.
-In the editor, add descriptive text and choose **Upload photo** to commit an
-image (JPEG, PNG, WebP, or GIF up to 8 MB) to `public/blog-media/` and insert it
-into the article. Paste a YouTube or Vimeo URL and choose **Embed video** to
-add a responsive embed. The infographic controls insert editable charts and
-visual blocks into the article Markdown. Uploaded photos appear below the
-photo controls; **Delete** removes the image from the article and repository.
-When editing a saved article, its updated content is saved before the image
-file is deleted. To style text, select it in **Write** mode, choose a font,
+Use **Upload photo** in the content controls for an image that should appear
+inside the article. Use **Upload featured image** in the metadata fields for
+the post's separate cover image; it is saved to `public/blog-media/` without
+being inserted into the article body. Both accept JPEG, PNG, WebP, or GIF up to
+8 MB. Paste a YouTube or Vimeo URL and choose **Embed video** to add a responsive
+embed. The infographic controls insert editable charts and visual blocks into
+the article Markdown. Uploaded images appear below the photo controls; **Delete**
+removes the image and its references from the post and repository. When editing
+a saved article, its updated content is saved before the image file is deleted.
+To style text, select it in **Markdown** mode, choose a font,
 size, weight, italic, and color, then select **Apply to selection**. The font
 list includes common system faces, a custom font name option for fonts already
 installed on readers' devices, and **Upload a font file** for WOFF2, WOFF, TTF,
@@ -103,10 +105,11 @@ deletion is committed to GitHub and Netlify redeploys without that article.
 ## Blog post writing template
 
 The dashboard opens article content in **Blocks** mode. Choose a block type
-before writing; headings become H2–H6 elements, paragraphs become `<p>` elements,
-and link blocks become `<a>` elements in the published article. The article title
-field is its H1. Blocks can be reordered, changed, or removed. **Markdown** mode
-remains available for advanced editing and existing embeds.
+before writing; heading blocks become semantic H1–H6 elements, paragraphs become
+`<p>` elements, and link blocks become `<a>` elements in the published article.
+The article title field is its H1, so use H2–H6 for body headings. Blocks can be
+reordered, changed, or removed. **Markdown** mode remains available for advanced
+editing and existing embeds.
 
 New posts start with editable structural prompts. Choose **15-element template**
 to open its separate writing reference without switching away from the writing

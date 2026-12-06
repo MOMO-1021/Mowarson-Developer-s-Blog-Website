@@ -118,6 +118,12 @@ function removeUploadedImageMarkdown(body: string, url: string): string {
     .trimEnd();
 }
 
+function isUploadedArticleImageUrl(url: string): boolean {
+  return /^\/blog-media\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|gif)$/.test(
+    url,
+  );
+}
+
 type TextBoxShape = "rounded" | "square" | "pill";
 
 interface TextStyleDirectiveRange {
@@ -250,9 +256,12 @@ export default function AdminPage() {
   const [uploadingFont, setUploadingFont] = useState(false);
   const [imageAlt, setImageAlt] = useState("");
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [selectedFeaturedImage, setSelectedFeaturedImage] = useState<File | null>(null);
+  const [uploadingFeaturedImage, setUploadingFeaturedImage] = useState(false);
   const [pendingImageDeletes, setPendingImageDeletes] = useState<UploadedArticleImage[]>([]);
   const [deletingImageUrl, setDeletingImageUrl] = useState<string | null>(null);
   const imageFileInputRef = useRef<HTMLInputElement>(null);
+  const featuredImageFileInputRef = useRef<HTMLInputElement>(null);
   const fontFileInputRef = useRef<HTMLInputElement>(null);
   const markdownEditorRef = useRef<HTMLTextAreaElement>(null);
   const [videoUrl, setVideoUrl] = useState("");
@@ -295,9 +304,11 @@ export default function AdminPage() {
     setStructuredEditor(true);
     setImageAlt("");
     setSelectedImage(null);
+    setSelectedFeaturedImage(null);
     selectedTextRangeRef.current = null;
     setSelectedTextRange(null);
     if (imageFileInputRef.current) imageFileInputRef.current.value = "";
+    if (featuredImageFileInputRef.current) featuredImageFileInputRef.current.value = "";
     setVideoUrl("");
     setVideoTitle("");
     setMessage("");
@@ -312,9 +323,11 @@ export default function AdminPage() {
     setStructuredEditor(true);
     setImageAlt("");
     setSelectedImage(null);
+    setSelectedFeaturedImage(null);
     selectedTextRangeRef.current = null;
     setSelectedTextRange(null);
     if (imageFileInputRef.current) imageFileInputRef.current.value = "";
+    if (featuredImageFileInputRef.current) featuredImageFileInputRef.current.value = "";
     setVideoUrl("");
     setVideoTitle("");
     setMessage("");
@@ -355,14 +368,16 @@ export default function AdminPage() {
     const referencedInArticle = getUploadedArticleImages(post.body).some(
       (item) => item.url === image.url,
     );
-    const confirmationDetails = referencedInArticle
+    const referencedAsFeatured = post.featuredImage === image.url;
+    const isReferenced = referencedInArticle || referencedAsFeatured;
+    const confirmationDetails = isReferenced
       ? editing
-        ? "The current article edits will be saved before removing the image."
-        : "The image will be removed from the current unsaved article."
+        ? "The current article edits will be saved before removing the image and its references."
+        : "The image and its references will be removed from the current unsaved article."
       : "This image is no longer in the current article.";
     if (
       !window.confirm(
-        `Delete this photo from the repository${referencedInArticle ? " and remove it from this article" : ""}? ${confirmationDetails} Any other article using this file will also lose it.`,
+        `Delete this photo from the repository${isReferenced ? " and remove its article references" : ""}? ${confirmationDetails} Any other article using this file will also lose it.`,
       )
     ) {
       return;
@@ -374,10 +389,15 @@ export default function AdminPage() {
     setMessage("");
     let articleUpdated = false;
     try {
-      if (referencedInArticle) {
+      if (isReferenced) {
         const updatedPost = {
           ...post,
-          body: removeUploadedImageMarkdown(post.body, image.url),
+          ...(referencedInArticle
+            ? { body: removeUploadedImageMarkdown(post.body, image.url) }
+            : {}),
+          ...(referencedAsFeatured
+            ? { featuredImage: "", featuredImageAlt: "" }
+            : {}),
         };
         if (editing) {
           const saveResponse = await fetch("/api/admin/posts", {
@@ -656,6 +676,53 @@ export default function AdminPage() {
     }
   }
 
+  async function uploadFeaturedImage() {
+    if (!selectedFeaturedImage) {
+      setError("Choose a featured image to upload.");
+      return;
+    }
+    if (!post.featuredImageAlt?.trim()) {
+      setError("Add alt text for the featured image before uploading.");
+      return;
+    }
+
+    setUploadingFeaturedImage(true);
+    setError("");
+    setMessage("");
+    try {
+      const formData = new FormData();
+      formData.set("file", selectedFeaturedImage);
+      const response = await fetch("/api/admin/media", {
+        method: "POST",
+        body: formData,
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "The featured image could not be uploaded.");
+      }
+      if (typeof result.url !== "string" || !isUploadedArticleImageUrl(result.url)) {
+        throw new Error("The featured image upload returned an invalid file path.");
+      }
+
+      setPost((current) => ({ ...current, featuredImage: result.url }));
+      setSelectedFeaturedImage(null);
+      if (featuredImageFileInputRef.current) {
+        featuredImageFileInputRef.current.value = "";
+      }
+      setMessage(
+        "Featured image uploaded separately; it has not been inserted into the article content.",
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The featured image could not be uploaded.",
+      );
+    } finally {
+      setUploadingFeaturedImage(false);
+    }
+  }
+
   function insertVideo() {
     if (!getVideoEmbedUrl(videoUrl)) {
       setError("Enter a valid YouTube or Vimeo video URL.");
@@ -737,10 +804,21 @@ export default function AdminPage() {
   }
 
   const articleImages = getUploadedArticleImages(post.body);
-  const mediaImages = [
+  const uploadedFeaturedImage =
+    post.featuredImage && isUploadedArticleImageUrl(post.featuredImage)
+      ? { url: post.featuredImage, alt: post.featuredImageAlt ?? "" }
+      : null;
+  const referencedImages = [
     ...articleImages,
+    ...(uploadedFeaturedImage &&
+    !articleImages.some((image) => image.url === uploadedFeaturedImage.url)
+      ? [uploadedFeaturedImage]
+      : []),
+  ];
+  const mediaImages = [
+    ...referencedImages,
     ...pendingImageDeletes.filter(
-      (pending) => !articleImages.some((image) => image.url === pending.url),
+      (pending) => !referencedImages.some((image) => image.url === pending.url),
     ),
   ];
   const availableUploadedFonts = getAvailableUploadedFonts(post.body, uploadedFonts);
@@ -955,36 +1033,9 @@ export default function AdminPage() {
                       setPost({ ...post, featuredImage: event.target.value })
                     }
                   />
-                  {articleImages.length > 0 && (
-                    <select
-                      aria-label="Choose an image already in the article"
-                      value={
-                        articleImages.some((image) => image.url === post.featuredImage)
-                          ? post.featuredImage
-                          : ""
-                      }
-                      onChange={(event) => {
-                        const image = articleImages.find(
-                          (item) => item.url === event.target.value,
-                        );
-                        setPost({
-                          ...post,
-                          featuredImage: image?.url ?? "",
-                          featuredImageAlt: image?.alt ?? "",
-                        });
-                      }}
-                    >
-                      <option value="">Use an image already in the article…</option>
-                      {articleImages.map((image) => (
-                        <option key={image.url} value={image.url}>
-                          {image.alt || image.url}
-                        </option>
-                      ))}
-                    </select>
-                  )}
                   <span className="media-help">
-                    Upload a photo in the media controls and select it here, or paste
-                    an HTTPS image URL. A 1200 × 630 landscape crop is recommended.
+                    Upload a separate featured image below or paste an HTTPS image
+                    URL. This image is not inserted into the article body.
                   </span>
                 </label>
                 <label>
@@ -998,6 +1049,58 @@ export default function AdminPage() {
                     }
                   />
                 </label>
+                <div className="form-wide featured-image-upload">
+                  <label>
+                    Upload featured image
+                    <input
+                      ref={featuredImageFileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      disabled={uploadingFeaturedImage}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) {
+                          setSelectedFeaturedImage(file);
+                          setError("");
+                        }
+                      }}
+                    />
+                  </label>
+                  {selectedFeaturedImage && (
+                    <span className="media-help">
+                      Selected: {selectedFeaturedImage.name}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="kb-chip"
+                    disabled={
+                      uploadingFeaturedImage ||
+                      !selectedFeaturedImage ||
+                      !post.featuredImageAlt?.trim()
+                    }
+                    onClick={() => void uploadFeaturedImage()}
+                  >
+                    {uploadingFeaturedImage
+                      ? "Uploading featured image…"
+                      : "Upload featured image"}
+                  </button>
+                  <span className="media-help">
+                    Add featured image alt text above before uploading. JPEG, PNG, WebP,
+                    or GIF; max 8 MB. A 1200 × 630 landscape crop is recommended.
+                  </span>
+                </div>
+                {post.featuredImage && (
+                  <div className="form-wide featured-image-preview">
+                    <img
+                      src={post.featuredImage}
+                      alt={post.featuredImageAlt ?? ""}
+                      width={240}
+                      height={126}
+                    />
+                    <span>Featured image preview — separate from article content.</span>
+                  </div>
+                )}
                 <label>
                   Topic
                   <select
@@ -1364,8 +1467,8 @@ export default function AdminPage() {
                   <span className="media-help">JPEG, PNG, WebP, or GIF; max 8 MB</span>
                 </div>
                 {mediaImages.length > 0 && (
-                  <div className="media-photo-list" role="group" aria-label="Uploaded photos">
-                    <strong>Photos in this article</strong>
+                  <div className="media-photo-list" role="group" aria-label="Uploaded post images">
+                    <strong>Uploaded images used by this post</strong>
                     {mediaImages.map((image) => {
                       const retrying = pendingImageDeletes.some(
                         (pending) => pending.url === image.url,
@@ -1515,7 +1618,7 @@ export default function AdminPage() {
                 <button
                   className="button button-outline"
                   type="button"
-                  disabled={saving}
+                  disabled={saving || uploadingFeaturedImage}
                   onClick={() => void savePost(true)}
                 >
                   {saving ? "Saving…" : "Save draft"}
@@ -1523,7 +1626,7 @@ export default function AdminPage() {
                 <button
                   className="button"
                   type="button"
-                  disabled={saving}
+                  disabled={saving || uploadingFeaturedImage}
                   onClick={() => void savePost(false)}
                 >
                   {saving ? "Publishing…" : "Publish article"}
