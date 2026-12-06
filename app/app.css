@@ -2319,6 +2319,20 @@
   margin: 28px 0;
 }
 
+.post-featured-image {
+  margin: 0 0 28px;
+}
+
+.post-featured-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1200 / 630;
+  object-fit: cover;
+  border-radius: 16px;
+  background: #f1f5f9;
+}
+
 .post-image img {
   display: block;
   width: 100%;
@@ -2587,6 +2601,86 @@
   border-radius: 14px;
   background: #fff;
   min-height: 360px;
+}
+
+.post-template-guide {
+  display: grid;
+  gap: 18px;
+  margin-top: 14px;
+  padding: 20px;
+  border: 1px solid #dfe6ef;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.post-template-guide-heading h3 {
+  margin: 4px 0 6px;
+  color: #0f172a;
+  font-size: 1.05rem;
+}
+
+.post-template-guide-heading > div > p:last-child {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.post-template-guide-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.post-template-guide-list li {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid #edf1f5;
+}
+
+.post-template-number {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid #b7d0c8;
+  border-radius: 50%;
+  color: #236357;
+  font-size: 0.76rem;
+  font-weight: 750;
+}
+
+.post-template-item-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.post-template-item-heading strong {
+  color: #0f172a;
+  font-size: 0.92rem;
+}
+
+.post-template-item-heading span {
+  padding: 3px 8px;
+  border: 1px solid #e8e4dc;
+  border-radius: 999px;
+  background: #f8f6f1;
+  color: #596579;
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+
+.post-template-guide-list li p {
+  margin: 5px 0 0;
+  color: #64748b;
+  font-size: 0.88rem;
+  line-height: 1.6;
 }
 
 .infographic-builder {

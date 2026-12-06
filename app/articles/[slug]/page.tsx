@@ -32,18 +32,30 @@ export async function generateMetadata({
   const post = await getPublishedPost(slug);
   return post
     ? {
-        title: post.title,
-        description: post.excerpt,
+      title: post.metaTitle || post.title,
+      description: post.metaDescription || post.excerpt,
         alternates: {
           canonical: `${getSiteUrl()}/articles/${post.slug}`,
         },
         openGraph: {
           type: "article",
-          title: post.title,
-          description: post.excerpt,
+          title: post.metaTitle || post.title,
+          description: post.metaDescription || post.excerpt,
           url: `${getSiteUrl()}/articles/${post.slug}`,
           publishedTime: post.date,
           authors: ["Mowarson Developer"],
+          ...(post.featuredImage
+            ? {
+                images: [
+                  {
+                    url: post.featuredImage.startsWith("/")
+                      ? `${getSiteUrl()}${post.featuredImage}`
+                      : post.featuredImage,
+                    alt: post.featuredImageAlt || post.title,
+                  },
+                ],
+              }
+            : {}),
         },
       }
     : { title: "Article not found" };
@@ -140,6 +152,17 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             )}
 
             <div className="post-content">
+              {post.featuredImage && (
+                <figure className="post-featured-image">
+                  <img
+                    src={post.featuredImage}
+                    alt={post.featuredImageAlt || ""}
+                    width={1200}
+                    height={630}
+                    fetchPriority="high"
+                  />
+                </figure>
+              )}
               <ArticleMarkdown content={post.body} />
             </div>
             <section className="author-box" aria-label="About the author">

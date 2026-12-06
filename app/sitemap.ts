@@ -22,6 +22,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(`${post.date}T00:00:00Z`),
       changeFrequency: "monthly" as const,
       priority: 0.8,
+      ...(post.featuredImage
+        ? {
+            images: [
+              post.featuredImage.startsWith("/")
+                ? `${siteUrl}${post.featuredImage}`
+                : post.featuredImage,
+            ],
+          }
+        : {}),
     })),
   ];
 }

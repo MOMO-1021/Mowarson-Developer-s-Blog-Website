@@ -100,7 +100,12 @@ or OTF files up to 8 MB.
 Use **Delete** in the post list to remove an article after confirming; the
 deletion is committed to GitHub and Netlify redeploys without that article.
 
-## Existing static article template
+## Blog post writing template
 
-`templates/article-template.html` is retained for reference. New posts written
-in the dashboard use the Markdown starter included in the editor.
+New dashboard posts start with an editable 15-element Markdown scaffold.
+Choose **15-element template** in the editor to open its separate writing
+reference without switching away from the writing area. Replace every
+`[Write: ...]` and `[Add: ...]` prompt before publishing; the publish API rejects
+posts that still contain them. Post metadata supports a dedicated meta title,
+meta description, and featured image with alt text. Existing posts without
+those optional fields continue to use their title and summary as fallbacks.

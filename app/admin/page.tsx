@@ -8,11 +8,14 @@ import {
   CATEGORY_META,
   FORMAT_LABELS,
   INFOGRAPHIC_SNIPPETS,
-  POST_FORMAT_TEMPLATES,
   buildPrefixedSlug,
   type PostCategory,
   type PostFormat,
 } from "@/lib/blog-taxonomy";
+import {
+  BLOG_POST_BODY_TEMPLATE,
+  BLOG_POST_TEMPLATE_ELEMENTS,
+} from "@/lib/blog-post-template";
 import {
   ARTICLE_FONT_FAMILIES,
   createCustomFontValue,
@@ -26,6 +29,10 @@ interface AdminPost {
   slug: string;
   title: string;
   excerpt: string;
+  metaTitle?: string;
+  metaDescription?: string;
+  featuredImage?: string;
+  featuredImageAlt?: string;
   category: PostCategory;
   format?: PostFormat;
   postCode?: string;
@@ -174,8 +181,6 @@ function findTextStyleDirectiveRange(
   };
 }
 
-const starterBody = POST_FORMAT_TEMPLATES.guide;
-
 function slugFromTitle(title: string) {
   return title
     .toLowerCase()
@@ -197,6 +202,10 @@ const emptyPost = (): AdminPost => ({
   slug: "",
   title: "",
   excerpt: "",
+  metaTitle: "",
+  metaDescription: "",
+  featuredImage: "",
+  featuredImageAlt: "",
   category: "web-design",
   format: "guide",
   postCode: "",
@@ -205,7 +214,7 @@ const emptyPost = (): AdminPost => ({
   date: today(),
   readingTime: 5,
   draft: true,
-  body: starterBody,
+  body: BLOG_POST_BODY_TEMPLATE,
 });
 
 type ActiveTab = "articles" | "kanban";
@@ -218,6 +227,7 @@ export default function AdminPage() {
   const [editing, setEditing] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [editorPreview, setEditorPreview] = useState(false);
+  const [templateGuideOpen, setTemplateGuideOpen] = useState(false);
   const [textFont, setTextFont] = useState("system");
   const [customFont, setCustomFont] = useState("");
   const [textSize, setTextSize] = useState(18);
@@ -870,7 +880,8 @@ export default function AdminPage() {
                   Title
                   <input
                     required
-                    maxLength={160}
+                    maxLength={65}
+                    placeholder="One clear promise, up to 65 characters"
                     value={post.title}
                     onChange={(event) =>
                       setPost({
@@ -898,8 +909,89 @@ export default function AdminPage() {
                     required
                     rows={2}
                     maxLength={300}
+                    placeholder="A concise summary for article cards"
                     value={post.excerpt}
                     onChange={(event) => setPost({ ...post, excerpt: event.target.value })}
+                  />
+                </label>
+                <label>
+                  Meta title
+                  <input
+                    maxLength={60}
+                    placeholder="Search result title (60 characters max)"
+                    value={post.metaTitle ?? ""}
+                    onChange={(event) =>
+                      setPost({ ...post, metaTitle: event.target.value })
+                    }
+                  />
+                </label>
+                <label className="form-wide">
+                  Meta description
+                  <textarea
+                    rows={2}
+                    maxLength={155}
+                    placeholder="Benefit-led search description (aim for 140–155 characters)"
+                    value={post.metaDescription ?? ""}
+                    onChange={(event) =>
+                      setPost({ ...post, metaDescription: event.target.value })
+                    }
+                  />
+                  <span className="media-help">
+                    {(post.metaDescription ?? "").length}/155 characters · aim for 140–155
+                  </span>
+                </label>
+                <label>
+                  Featured image URL
+                  <input
+                    type="text"
+                    maxLength={2048}
+                    placeholder="/blog-media/... or https://example.com/image.jpg"
+                    value={post.featuredImage ?? ""}
+                    onChange={(event) =>
+                      setPost({ ...post, featuredImage: event.target.value })
+                    }
+                  />
+                  {articleImages.length > 0 && (
+                    <select
+                      aria-label="Choose an image already in the article"
+                      value={
+                        articleImages.some((image) => image.url === post.featuredImage)
+                          ? post.featuredImage
+                          : ""
+                      }
+                      onChange={(event) => {
+                        const image = articleImages.find(
+                          (item) => item.url === event.target.value,
+                        );
+                        setPost({
+                          ...post,
+                          featuredImage: image?.url ?? "",
+                          featuredImageAlt: image?.alt ?? "",
+                        });
+                      }}
+                    >
+                      <option value="">Use an image already in the article…</option>
+                      {articleImages.map((image) => (
+                        <option key={image.url} value={image.url}>
+                          {image.alt || image.url}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <span className="media-help">
+                    Upload a photo in the media controls and select it here, or paste
+                    an HTTPS image URL. A 1200 × 630 landscape crop is recommended.
+                  </span>
+                </label>
+                <label>
+                  Featured image alt text
+                  <input
+                    maxLength={125}
+                    placeholder="Describe the image's meaning (125 characters max)"
+                    value={post.featuredImageAlt ?? ""}
+                    onChange={(event) =>
+                      setPost({ ...post, featuredImageAlt: event.target.value })
+                    }
                   />
                 </label>
                 <label>
@@ -1013,6 +1105,15 @@ export default function AdminPage() {
                     onClick={() => setEditorPreview(true)}
                   >
                     Live Preview
+                  </button>
+                  <button
+                    type="button"
+                    className={`editor-mode-btn${templateGuideOpen ? " is-active" : ""}`}
+                    aria-expanded={templateGuideOpen}
+                    aria-controls="blog-post-template-guide"
+                    onClick={() => setTemplateGuideOpen((open) => !open)}
+                  >
+                    {templateGuideOpen ? "Hide template guide" : "15-element template"}
                   </button>
                 </div>
                 <div
@@ -1320,6 +1421,39 @@ export default function AdminPage() {
                   </button>
                 </div>
               </div>
+              {templateGuideOpen && (
+                <section
+                  className="post-template-guide"
+                  id="blog-post-template-guide"
+                  aria-labelledby="post-template-guide-heading"
+                >
+                  <div className="post-template-guide-heading">
+                    <div>
+                      <p className="eyebrow"><span className="eyebrow-dot" /> Separate writing reference</p>
+                      <h3 id="post-template-guide-heading">The 15 elements of a complete post</h3>
+                      <p>
+                        The writing area starts with editable prompts. Replace every
+                        prompt before publishing; the public article only contains
+                        the finished post.
+                      </p>
+                    </div>
+                  </div>
+                  <ol className="post-template-guide-list">
+                    {BLOG_POST_TEMPLATE_ELEMENTS.map((element) => (
+                      <li key={element.number}>
+                        <span className="post-template-number">{element.number}</span>
+                        <div>
+                          <div className="post-template-item-heading">
+                            <strong>{element.title}</strong>
+                            <span>{element.badge}</span>
+                          </div>
+                          <p>{element.detail}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
               <InfographicEditor
                 body={post.body}
                 format={post.format ?? "guide"}

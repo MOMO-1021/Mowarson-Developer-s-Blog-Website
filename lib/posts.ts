@@ -25,6 +25,10 @@ export interface BlogPost {
   slug: string;
   title: string;
   excerpt: string;
+  metaTitle?: string;
+  metaDescription?: string;
+  featuredImage?: string;
+  featuredImageAlt?: string;
   category: PostCategory;
   format?: PostFormat;
   postCode?: string;
@@ -80,6 +84,18 @@ export function parsePost(source: string, slug: string): BlogPost {
     slug,
     title: data.title,
     excerpt: data.excerpt,
+    ...(typeof data.metaTitle === "string" && data.metaTitle.trim()
+      ? { metaTitle: data.metaTitle.trim() }
+      : {}),
+    ...(typeof data.metaDescription === "string" && data.metaDescription.trim()
+      ? { metaDescription: data.metaDescription.trim() }
+      : {}),
+    ...(typeof data.featuredImage === "string" && data.featuredImage.trim()
+      ? { featuredImage: data.featuredImage.trim() }
+      : {}),
+    ...(typeof data.featuredImageAlt === "string" && data.featuredImageAlt.trim()
+      ? { featuredImageAlt: data.featuredImageAlt.trim() }
+      : {}),
     category,
     format,
     postCode,

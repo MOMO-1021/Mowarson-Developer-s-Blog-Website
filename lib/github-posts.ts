@@ -9,6 +9,7 @@ import {
   type PostCategory,
   type PostFormat,
 } from "@/lib/posts";
+import { getUnfilledBlogPostPrompts } from "@/lib/blog-post-template";
 
 interface GitHubFile {
   name: string;
@@ -22,6 +23,10 @@ export interface PostInput {
   slug: string;
   title: string;
   excerpt: string;
+  metaTitle?: string;
+  metaDescription?: string;
+  featuredImage?: string;
+  featuredImageAlt?: string;
   category: PostCategory;
   format?: PostFormat;
   postCode?: string;
@@ -133,8 +138,8 @@ export function validatePostInput(value: unknown): PostInput {
   ) {
     throw new Error("Use a short lowercase slug with letters, numbers, and hyphens.");
   }
-  if (typeof post.title !== "string" || !post.title.trim() || post.title.length > 160) {
-    throw new Error("Enter a title between 1 and 160 characters.");
+  if (typeof post.title !== "string" || !post.title.trim() || post.title.length > 65) {
+    throw new Error("Enter a title between 1 and 65 characters.");
   }
   if (
     typeof post.excerpt !== "string" ||
@@ -142,6 +147,40 @@ export function validatePostInput(value: unknown): PostInput {
     post.excerpt.length > 300
   ) {
     throw new Error("Enter an article summary between 1 and 300 characters.");
+  }
+  for (const field of ["metaTitle", "metaDescription", "featuredImage", "featuredImageAlt"]) {
+    if (post[field] !== undefined && typeof post[field] !== "string") {
+      throw new Error(`${field} must be a string.`);
+    }
+  }
+  const metaTitle =
+    typeof post.metaTitle === "string" ? post.metaTitle.trim() : "";
+  if (metaTitle.length > 60) {
+    throw new Error("Keep the meta title at 60 characters or fewer.");
+  }
+  const metaDescription =
+    typeof post.metaDescription === "string" ? post.metaDescription.trim() : "";
+  if (metaDescription.length > 155) {
+    throw new Error("Keep the meta description at 155 characters or fewer.");
+  }
+  const featuredImage =
+    typeof post.featuredImage === "string" ? post.featuredImage.trim() : "";
+  const featuredImageAlt =
+    typeof post.featuredImageAlt === "string" ? post.featuredImageAlt.trim() : "";
+  if (featuredImage.length > 2048) {
+    throw new Error("The featured image URL must be 2,048 characters or fewer.");
+  }
+  if (
+    featuredImage &&
+    !(
+      (featuredImage.startsWith("/") && !featuredImage.startsWith("//")) ||
+      (/^https:\/\//i.test(featuredImage) && URL.canParse(featuredImage))
+    )
+  ) {
+    throw new Error("Use a site-relative path or a valid HTTPS URL for the featured image.");
+  }
+  if (featuredImageAlt.length > 125) {
+    throw new Error("Keep featured image alt text at 125 characters or fewer.");
   }
   if (
     typeof post.category !== "string" ||
@@ -162,6 +201,17 @@ export function validatePostInput(value: unknown): PostInput {
   }
   if (typeof post.draft !== "boolean") {
     throw new Error("Choose whether the article is a draft or published.");
+  }
+  if (!post.draft && Boolean(featuredImage) !== Boolean(featuredImageAlt)) {
+    throw new Error("Add both a featured image and its alt text, or leave both empty.");
+  }
+  if (!post.draft && typeof post.body === "string") {
+    const prompts = getUnfilledBlogPostPrompts(post.body);
+    if (prompts.length) {
+      throw new Error(
+        `Replace the remaining writing prompts before publishing (${prompts.length} left).`,
+      );
+    }
   }
   if (typeof post.body !== "string" || !post.body.trim() || post.body.length > 200_000) {
     throw new Error("Article content is required and must be under 200,000 characters.");
@@ -191,6 +241,10 @@ export function validatePostInput(value: unknown): PostInput {
     slug: post.slug,
     title: post.title.trim(),
     excerpt: post.excerpt.trim(),
+    ...(metaTitle ? { metaTitle } : {}),
+    ...(metaDescription ? { metaDescription } : {}),
+    ...(featuredImage ? { featuredImage } : {}),
+    ...(featuredImageAlt ? { featuredImageAlt } : {}),
     category: post.category as PostCategory,
     ...(format ? { format } : {}),
     ...(postCode ? { postCode } : {}),
@@ -234,6 +288,10 @@ export async function saveRepositoryPost(
     readingTime: post.readingTime,
     draft: post.draft,
   };
+  if (post.metaTitle) frontmatter.metaTitle = post.metaTitle;
+  if (post.metaDescription) frontmatter.metaDescription = post.metaDescription;
+  if (post.featuredImage) frontmatter.featuredImage = post.featuredImage;
+  if (post.featuredImageAlt) frontmatter.featuredImageAlt = post.featuredImageAlt;
   if (post.format) frontmatter.format = post.format;
   if (post.postCode) frontmatter.postCode = post.postCode;
   if (post.series) frontmatter.series = post.series;

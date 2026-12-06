@@ -72,7 +72,15 @@ export function createBlogSchema(posts: BlogPost[]) {
       "@type": "BlogPosting",
       "@id": `${articleUrl(post.slug)}#article`,
       headline: post.title,
-      description: post.excerpt,
+      ...(post.metaTitle ? { alternativeHeadline: post.metaTitle } : {}),
+      description: post.metaDescription || post.excerpt,
+      ...(post.featuredImage
+        ? {
+            image: post.featuredImage.startsWith("/")
+              ? `${getSiteUrl()}${post.featuredImage}`
+              : post.featuredImage,
+          }
+        : {}),
       url: articleUrl(post.slug),
       articleSection: CATEGORY_META[post.category].label,
       datePublished: post.date,
@@ -90,7 +98,15 @@ export function createArticleSchema(post: BlogPost) {
     "@type": "BlogPosting",
     "@id": `${url}#article`,
     headline: post.title,
-    description: post.excerpt,
+    alternativeHeadline: post.metaTitle || undefined,
+    description: post.metaDescription || post.excerpt,
+    ...(post.featuredImage
+      ? {
+          image: post.featuredImage.startsWith("/")
+            ? `${getSiteUrl()}${post.featuredImage}`
+            : post.featuredImage,
+        }
+      : {}),
     url,
     mainEntityOfPage: {
       "@type": "WebPage",
