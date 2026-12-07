@@ -63,6 +63,9 @@ export function SiteHeader() {
           <Link href="/#articles" onClick={() => setOpen(false)}>
             Articles
           </Link>
+          <Link href="/glossary" onClick={() => setOpen(false)}>
+            Glossary
+          </Link>
           {signedIn ? (
             <ReaderSignOut onSignedOut={() => setSignedIn(false)} />
           ) : (

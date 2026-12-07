@@ -1,4 +1,5 @@
 import type { BlogPost } from "@/lib/posts";
+import type { GlossaryTerm } from "@/lib/glossary";
 import { extractArticleText } from "@/lib/article-markdown-text";
 import { CATEGORY_META, postCategories } from "@/lib/blog-taxonomy";
 
@@ -48,6 +49,10 @@ function articleUrl(slug: string): string {
   return `${getSiteUrl()}/articles/${slug}`;
 }
 
+function glossaryUrl(slug?: string): string {
+  return `${getSiteUrl()}/glossary${slug ? `/${slug}` : ""}`;
+}
+
 export function createWebsiteSchema() {
   return {
     "@context": "https://schema.org",
@@ -57,6 +62,42 @@ export function createWebsiteSchema() {
     description: siteDescription,
     url: getSiteUrl(),
     publisher: brandSchema(),
+  };
+}
+
+export function createGlossaryIndexSchema(terms: GlossaryTerm[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "DefinedTermSet",
+    "@id": `${glossaryUrl()}#defined-terms`,
+    name: "Technical Glossary",
+    description:
+      "Plain-language definitions for technical and SEO terms used in the Mowarson Developer Journal.",
+    url: glossaryUrl(),
+    hasDefinedTerm: terms.map((term) => ({
+      "@type": "DefinedTerm",
+      "@id": `${glossaryUrl(term.slug)}#term`,
+      name: term.term,
+      description: term.description,
+      url: glossaryUrl(term.slug),
+    })),
+  };
+}
+
+export function createDefinedTermSchema(term: GlossaryTerm) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "DefinedTerm",
+    "@id": `${glossaryUrl(term.slug)}#term`,
+    name: term.term,
+    description: term.description,
+    url: glossaryUrl(term.slug),
+    inDefinedTermSet: {
+      "@type": "DefinedTermSet",
+      "@id": `${glossaryUrl()}#defined-terms`,
+      name: "Technical Glossary",
+      url: glossaryUrl(),
+    },
   };
 }
 

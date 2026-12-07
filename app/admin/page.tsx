@@ -14,6 +14,7 @@ import {
   BLOG_POST_TEMPLATE_ELEMENTS,
 } from "@/lib/blog-post-template";
 import { ArticleMarkdown } from "../components/article-markdown-client";
+import { AdminGlossary } from "../components/admin-glossary";
 import { StructuredArticleEditor } from "../components/structured-article-editor";
 import KanbanBoard from "../components/kanban-board";
 
@@ -151,7 +152,7 @@ const emptyPost = (): AdminPost => ({
   body: BLOG_POST_BODY_TEMPLATE,
 });
 
-type ActiveTab = "articles" | "kanban";
+type ActiveTab = "articles" | "glossary" | "kanban";
 
 export default function AdminPage() {
   const { data: session, status } = useSession();
@@ -543,6 +544,12 @@ export default function AdminPage() {
           onClick={() => setActiveTab("articles")}
         >
           ✍️ Articles
+        </button>
+        <button
+          className={`admin-tab${activeTab === "glossary" ? " is-active" : ""}`}
+          onClick={() => setActiveTab("glossary")}
+        >
+          📖 Glossary
         </button>
         <button
           className={`admin-tab${activeTab === "kanban" ? " is-active" : ""}`}
@@ -1030,6 +1037,8 @@ export default function AdminPage() {
           )}
         </div>
       )}
+
+      {activeTab === "glossary" && <AdminGlossary />}
 
       {/* Kanban Tab */}
       {activeTab === "kanban" && (

@@ -9,6 +9,7 @@ export function SiteFooter() {
         </Link>
         <p>Thoughtful websites. Clearer brands. Better growth.</p>
         <div className="footer-links">
+          <Link href="/glossary">Technical glossary</Link>
           <a
             href="https://www.facebook.com/profile.php?id=61596554436022"
             target="_blank"

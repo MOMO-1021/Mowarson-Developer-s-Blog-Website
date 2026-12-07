@@ -1,0 +1,83 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArticleMarkdown } from "@/app/components/article-markdown";
+import { SiteFooter } from "@/app/components/site-footer";
+import { SiteHeader } from "@/app/components/site-header";
+import {
+  getPublishedGlossaryTerm,
+  getPublishedGlossaryTerms,
+} from "@/lib/glossary";
+import { createDefinedTermSchema, getSiteUrl } from "@/lib/seo";
+
+interface GlossaryTermPageProps {
+  params: Promise<{ slug: string }>;
+}
+
+export async function generateStaticParams() {
+  const terms = await getPublishedGlossaryTerms();
+  return terms.map((term) => ({ slug: term.slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: GlossaryTermPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const term = await getPublishedGlossaryTerm(slug);
+  return term
+    ? {
+        title: `${term.term} meaning`,
+        description: term.description,
+        alternates: {
+          canonical: `${getSiteUrl()}/glossary/${term.slug}`,
+        },
+        openGraph: {
+          type: "article",
+          title: `${term.term} meaning`,
+          description: term.description,
+          url: `${getSiteUrl()}/glossary/${term.slug}`,
+        },
+      }
+    : { title: "Glossary term not found" };
+}
+
+export default async function GlossaryTermPage({ params }: GlossaryTermPageProps) {
+  const { slug } = await params;
+  const term = await getPublishedGlossaryTerm(slug);
+  if (!term) {
+    notFound();
+  }
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(createDefinedTermSchema(term)),
+        }}
+      />
+      <SiteHeader />
+      <main className="container glossary-page">
+        <nav className="breadcrumbs" aria-label="Breadcrumb">
+          <Link href="/">Home</Link>
+          <span aria-hidden="true">/</span>
+          <Link href="/glossary">Technical glossary</Link>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">{term.term}</span>
+        </nav>
+        <article className="glossary-definition">
+          <p className="eyebrow"><span className="eyebrow-dot" /> Technical glossary</p>
+          <h1>{term.term}</h1>
+          <p className="glossary-definition-summary">{term.description}</p>
+          <div className="post-content glossary-definition-content">
+            <ArticleMarkdown content={term.body} />
+          </div>
+          <p className="glossary-back-link">
+            <Link href="/glossary">← Browse all glossary terms</Link>
+          </p>
+        </article>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

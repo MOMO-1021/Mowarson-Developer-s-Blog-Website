@@ -9,6 +9,11 @@ import {
   type PostCategory,
   type PostFormat,
 } from "@/lib/posts";
+import {
+  parseGlossaryTerm,
+  type GlossaryTerm,
+  type GlossaryTermInput,
+} from "@/lib/glossary";
 import { getUnfilledBlogPostPrompts } from "@/lib/blog-post-template";
 
 interface GitHubFile {
@@ -473,5 +478,156 @@ export async function deleteRepositoryPost(slug: string): Promise<void> {
   });
   if (!response.ok) {
     throw new GitHubError("GitHub rejected the article deletion.", response.status);
+  }
+}
+
+export async function listRepositoryGlossaryTerms(): Promise<GlossaryTerm[]> {
+  const { branch } = config();
+  const response = await requestGitHub(
+    `${apiUrl("content/glossary")}?ref=${encodeURIComponent(branch)}`,
+  );
+  if (response.status === 404) {
+    return [];
+  }
+
+  const files = (await response.json()) as GitHubFile[];
+  if (!Array.isArray(files)) {
+    throw new Error("GitHub returned an unexpected glossary-list response.");
+  }
+  const terms = await Promise.all(
+    files
+      .filter((file) => file.type === "file" && file.name.endsWith(".md"))
+      .map(async (file) => {
+        const fileResponse = await requestGitHub(
+          `${apiUrl(file.path)}?ref=${encodeURIComponent(branch)}`,
+        );
+        if (!fileResponse.ok) {
+          throw new GitHubError(`Could not read ${file.path} from GitHub.`, fileResponse.status);
+        }
+        const contents = (await fileResponse.json()) as GitHubFile;
+        return parseGlossaryTerm(decodeFile(contents), file.name.slice(0, -3));
+      }),
+  );
+  return terms.sort((left, right) =>
+    left.term.localeCompare(right.term, "en", { sensitivity: "base" }),
+  );
+}
+
+export function validateGlossaryTermInput(value: unknown): GlossaryTermInput {
+  if (!value || typeof value !== "object") {
+    throw new Error("Glossary term data is required.");
+  }
+  const entry = value as Record<string, unknown>;
+  if (
+    typeof entry.slug !== "string" ||
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.slug) ||
+    entry.slug.length > 80
+  ) {
+    throw new Error("Use a short lowercase slug with letters, numbers, and hyphens.");
+  }
+  if (typeof entry.term !== "string" || !entry.term.trim() || entry.term.trim().length > 100) {
+    throw new Error("Enter a term between 1 and 100 characters.");
+  }
+  if (
+    typeof entry.description !== "string" ||
+    !entry.description.trim() ||
+    entry.description.trim().length > 300
+  ) {
+    throw new Error("Enter a short definition between 1 and 300 characters.");
+  }
+  if (
+    typeof entry.body !== "string" ||
+    !entry.body.trim() ||
+    entry.body.length > 50_000
+  ) {
+    throw new Error("A full definition is required and must be under 50,000 characters.");
+  }
+  if (typeof entry.draft !== "boolean") {
+    throw new Error("Choose whether the glossary term is a draft.");
+  }
+
+  return {
+    slug: entry.slug,
+    term: entry.term.trim(),
+    description: entry.description.trim(),
+    updated: new Date().toISOString().slice(0, 10),
+    draft: entry.draft,
+    body: entry.body.trim(),
+  };
+}
+
+export async function saveRepositoryGlossaryTerm(
+  term: GlossaryTermInput,
+  update: boolean,
+): Promise<void> {
+  const { branch } = config();
+  const filePath = `content/glossary/${term.slug}.md`;
+  const fileUrl = `${apiUrl(filePath)}?ref=${encodeURIComponent(branch)}`;
+  const existingResponse = await requestGitHub(fileUrl);
+  let sha: string | undefined;
+
+  if (update) {
+    if (existingResponse.status === 404) {
+      throw new GitHubError("That glossary term no longer exists in the repository.", 404);
+    }
+    const existing = (await existingResponse.json()) as GitHubFile;
+    sha = existing.sha;
+    if (!sha) {
+      throw new Error("GitHub did not return the existing glossary term's file hash.");
+    }
+  } else if (existingResponse.status !== 404) {
+    throw new GitHubError("That glossary term slug is already in use.", 409);
+  }
+
+  const source = matter.stringify(term.body, {
+    term: term.term,
+    description: term.description,
+    updated: term.updated,
+    draft: term.draft,
+  });
+  const response = await requestGitHub(apiUrl(filePath), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: `${term.draft ? "Save glossary draft" : "Publish glossary term"}: ${term.term}`,
+      content: Buffer.from(source, "utf8").toString("base64"),
+      branch,
+      ...(sha ? { sha } : {}),
+    }),
+  });
+  if (!response.ok) {
+    throw new GitHubError("GitHub rejected the glossary term update.", response.status);
+  }
+}
+
+export async function deleteRepositoryGlossaryTerm(slug: string): Promise<void> {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 80) {
+    throw new Error("The glossary term slug is invalid.");
+  }
+
+  const { branch } = config();
+  const filePath = `content/glossary/${slug}.md`;
+  const fileUrl = `${apiUrl(filePath)}?ref=${encodeURIComponent(branch)}`;
+  const fileResponse = await requestGitHub(fileUrl);
+  if (fileResponse.status === 404) {
+    throw new GitHubError("That glossary term no longer exists in the repository.", 404);
+  }
+
+  const file = (await fileResponse.json()) as GitHubFile;
+  if (!file.sha) {
+    throw new Error("GitHub did not return the glossary term's file hash.");
+  }
+
+  const response = await requestGitHub(apiUrl(filePath), {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: `Delete glossary term: ${slug}`,
+      sha: file.sha,
+      branch,
+    }),
+  });
+  if (!response.ok) {
+    throw new GitHubError("GitHub rejected the glossary term deletion.", response.status);
   }
 }

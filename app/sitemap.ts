@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { getPublishedGlossaryTerms } from "@/lib/glossary";
 import { getPublishedPosts } from "@/lib/posts";
 import { getSiteUrl } from "@/lib/seo";
 
@@ -6,8 +7,18 @@ import { getSiteUrl } from "@/lib/seo";
 export const revalidate = 86400;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const posts = await getPublishedPosts();
+  const [posts, glossaryTerms] = await Promise.all([
+    getPublishedPosts(),
+    getPublishedGlossaryTerms(),
+  ]);
   const siteUrl = getSiteUrl();
+  const glossaryLastModified = glossaryTerms.reduce(
+    (latest, term) => {
+      const updated = new Date(`${term.updated}T00:00:00Z`);
+      return updated > latest ? updated : latest;
+    },
+    new Date(0),
+  );
 
   // Only include publicly crawlable pages (not /auth, /admin, /api).
   return [
@@ -16,6 +27,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date("2026-11-19T00:00:00Z"),
       changeFrequency: "weekly",
       priority: 1,
+    },
+    {
+      url: `${siteUrl}/glossary`,
+      lastModified:
+        glossaryLastModified.getTime() > 0 ? glossaryLastModified : new Date(),
+      changeFrequency: "weekly",
+      priority: 0.7,
     },
     ...posts.map((post) => ({
       url: `${siteUrl}/articles/${post.slug}`,
@@ -31,6 +49,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
             ],
           }
         : {}),
+    })),
+    ...glossaryTerms.map((term) => ({
+      url: `${siteUrl}/glossary/${term.slug}`,
+      lastModified: new Date(`${term.updated}T00:00:00Z`),
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
     })),
   ];
 }
