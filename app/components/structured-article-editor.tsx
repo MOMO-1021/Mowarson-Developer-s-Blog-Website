@@ -14,6 +14,7 @@ type ArticleBlock =
   | { type: "markdown"; source: string };
 
 type BlockType = ArticleBlock["type"];
+type InsertPosition = "start" | "end" | `after:${number}`;
 
 function isBlockStart(line: string): boolean {
   return (
@@ -215,13 +216,27 @@ export function StructuredArticleEditor({
   onBodyChange: (body: string) => void;
 }) {
   const [blocks, setBlocks] = useState(() => parseMarkdownBlocks(body));
+  const [insertPosition, setInsertPosition] = useState<InsertPosition>("end");
+  const [focusBlockIndex, setFocusBlockIndex] = useState<number | null>(null);
   const lastEmittedBody = useRef(body);
+  const blockListRef = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
     if (body === lastEmittedBody.current) return;
     setBlocks(parseMarkdownBlocks(body));
     lastEmittedBody.current = body;
   }, [body]);
+
+  useEffect(() => {
+    if (focusBlockIndex === null) return;
+    const card = blockListRef.current?.querySelectorAll<HTMLLIElement>(
+      ".structured-block-card",
+    )[focusBlockIndex];
+    if (!card) return;
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    card.querySelector<HTMLElement>("textarea, input")?.focus({ preventScroll: true });
+    setFocusBlockIndex(null);
+  }, [blocks, focusBlockIndex]);
 
   function commit(nextBlocks: ArticleBlock[]) {
     setBlocks(nextBlocks);
@@ -255,6 +270,25 @@ export function StructuredArticleEditor({
     updateBlock(index, nextBlock);
   }
 
+  function addBlock(type: BlockType) {
+    const afterIndex = insertPosition.startsWith("after:")
+      ? Number(insertPosition.slice("after:".length))
+      : -1;
+    const insertionIndex =
+      insertPosition === "start"
+        ? 0
+        : insertPosition === "end"
+          ? blocks.length
+          : Math.min(afterIndex + 1, blocks.length);
+    const nextBlocks = [...blocks];
+    nextBlocks.splice(insertionIndex, 0, createBlock(type));
+    commit(nextBlocks);
+    setFocusBlockIndex(insertionIndex);
+    if (insertPosition.startsWith("after:")) {
+      setInsertPosition(`after:${insertionIndex}`);
+    }
+  }
+
   function moveBlock(index: number, offset: -1 | 1) {
     const target = index + offset;
     if (target < 0 || target >= blocks.length) return;
@@ -269,10 +303,29 @@ export function StructuredArticleEditor({
         <div>
           <strong>Article content blocks</strong>
           <p>
-            Choose the element first, then write inside its placeholder. The article
-            title above is the page H1; use H2–H6 for body headings.
+            New blocks go at the selected position (the end by default). Choose an
+            element to add it, then write in its focused placeholder. Use the arrows
+            to reorder blocks; the article title above is the page H1.
           </p>
         </div>
+        <label className="structured-add-block">
+          Position
+          <select
+            aria-label="Block insertion position"
+            value={insertPosition}
+            onChange={(event) =>
+              setInsertPosition(event.target.value as InsertPosition)
+            }
+          >
+            <option value="start">Start of article</option>
+            {blocks.map((block, index) => (
+              <option key={index} value={`after:${index}`}>
+                After block {String(index + 1).padStart(2, "0")} — {semanticLabel(block)}
+              </option>
+            ))}
+            <option value="end">End of article</option>
+          </select>
+        </label>
         <label className="structured-add-block">
           Add a block
           <select
@@ -280,8 +333,7 @@ export function StructuredArticleEditor({
             onChange={(event) => {
               const type = event.target.value as BlockType;
               if (!type) return;
-              commit([...blocks, createBlock(type)]);
-              event.target.value = "";
+              addBlock(type);
             }}
           >
             <option value="">Choose element…</option>
@@ -301,7 +353,7 @@ export function StructuredArticleEditor({
           No content blocks yet. Choose an element above to begin writing.
         </p>
       ) : (
-        <ol className="structured-block-list">
+        <ol className="structured-block-list" ref={blockListRef}>
           {blocks.map((block, index) => (
             <li className="structured-block-card" key={index}>
               <div className="structured-block-toolbar">
