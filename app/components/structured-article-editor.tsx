@@ -4,6 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { getVideoEmbedUrl, uploadArticleImage } from "@/lib/article-media";
 
 type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
+type GroupChildBlockData =
+  | { type: "heading"; level: HeadingLevel; text: string }
+  | { type: "paragraph"; text: string }
+  | { type: "list"; ordered: boolean; items: string[] }
+  | { type: "quote"; text: string };
+type GroupChildBlock = GroupChildBlockData & { id: string };
 
 type ArticleBlockData =
   | { type: "heading"; level: HeadingLevel; text: string }
@@ -13,7 +19,8 @@ type ArticleBlockData =
   | { type: "quote"; text: string }
   | { type: "image"; alt: string; url: string; title: string }
   | { type: "video"; url: string; title: string }
-  | { type: "markdown"; source: string };
+  | { type: "markdown"; source: string }
+  | { type: "group"; children: GroupChildBlock[] };
 
 type ArticleBlock = ArticleBlockData & { id: string };
 type BlockType = ArticleBlock["type"];
@@ -76,6 +83,24 @@ function isBlockStart(line: string): boolean {
   );
 }
 
+function isGroupChild(block: ArticleBlock): block is GroupChildBlock {
+  return (
+    block.type === "heading" ||
+    block.type === "paragraph" ||
+    block.type === "list" ||
+    block.type === "quote"
+  );
+}
+
+function createGroupChildBlock(
+  type: GroupChildBlock["type"],
+  id = crypto.randomUUID(),
+): GroupChildBlock {
+  if (type === "heading") return { id, type, level: 2, text: "" };
+  if (type === "list") return { id, type, ordered: false, items: [""] };
+  return { id, type, text: "" };
+}
+
 function parseMarkdownBlocks(source: string): ArticleBlock[] {
   const lines = source.split(/\r?\n/);
   const blocks: ArticleBlockData[] = [];
@@ -85,6 +110,38 @@ function parseMarkdownBlocks(source: string): ArticleBlock[] {
     const line = lines[index];
     if (!line.trim()) {
       index += 1;
+      continue;
+    }
+
+    if (/^ {0,3}:::article-content\s*$/.test(line)) {
+      const groupStart = index;
+      const contentLines: string[] = [];
+      let closed = false;
+      index += 1;
+      while (index < lines.length) {
+        if (/^ {0,3}:::\s*$/.test(lines[index])) {
+          closed = true;
+          index += 1;
+          break;
+        }
+        contentLines.push(lines[index]);
+        index += 1;
+      }
+
+      if (!closed) {
+        blocks.push({ type: "markdown", source: lines.slice(groupStart).join("\n") });
+        continue;
+      }
+
+      const children = parseMarkdownBlocks(contentLines.join("\n"));
+      if (children.every(isGroupChild)) {
+        blocks.push({ type: "group", children });
+      } else {
+        blocks.push({
+          type: "markdown",
+          source: lines.slice(groupStart, index).join("\n"),
+        });
+      }
       continue;
     }
 
@@ -229,6 +286,9 @@ function escapeParagraphStart(text: string): string {
 }
 
 function serializeBlock(block: ArticleBlock): string {
+  if (block.type === "group") {
+    return `:::article-content\n${serializeBlocks(block.children)}\n:::`;
+  }
   if (block.type === "heading") {
     return `${"#".repeat(block.level)} ${block.text.trim()}`;
   }
@@ -286,6 +346,13 @@ function serializeBlocks(blocks: ArticleBlock[]): string {
 }
 
 function createBlock(type: BlockType, id = crypto.randomUUID()): ArticleBlock {
+  if (type === "group") {
+    return {
+      id,
+      type,
+      children: [createGroupChildBlock("paragraph")],
+    };
+  }
   if (type === "heading") return { id, type, level: 2, text: "" };
   if (type === "paragraph" || type === "quote") return { id, type, text: "" };
   if (type === "link") return { id, type, text: "", url: "" };
@@ -303,7 +370,15 @@ function getBlockText(block: ArticleBlock): string {
   if (block.type === "list") return block.items.join("\n");
   if (block.type === "image") return block.alt;
   if (block.type === "video") return block.url;
+  if (block.type === "group") {
+    return block.children.map((child) => getGroupChildText(child)).join("\n");
+  }
   return block.source;
+}
+
+function getGroupChildText(block: GroupChildBlock): string {
+  if (block.type === "list") return block.items.join("\n");
+  return block.text;
 }
 
 function semanticLabel(block: ArticleBlock): string {
@@ -314,6 +389,7 @@ function semanticLabel(block: ArticleBlock): string {
   if (block.type === "quote") return "<blockquote>";
   if (block.type === "image") return "<figure><img>";
   if (block.type === "video") return "Video embed";
+  if (block.type === "group") return "Mixed content";
   return "Markdown";
 }
 
@@ -370,6 +446,63 @@ export function StructuredArticleEditor({
     commit(blocks.map((current, position) => (position === index ? block : current)));
   }
 
+  function updateGroupChild(index: number, childIndex: number, child: GroupChildBlock) {
+    const block = blocks[index];
+    if (block.type !== "group") return;
+    updateBlock(index, {
+      ...block,
+      children: block.children.map((current, position) =>
+        position === childIndex ? child : current,
+      ),
+    });
+  }
+
+  function changeGroupChildType(
+    index: number,
+    childIndex: number,
+    type: GroupChildBlock["type"],
+  ) {
+    const block = blocks[index];
+    if (block.type !== "group") return;
+    const currentChild = block.children[childIndex];
+    const currentText = getGroupChildText(currentChild);
+    const nextChild = createGroupChildBlock(type, currentChild.id);
+    if (nextChild.type === "list") {
+      nextChild.items = currentText.split(/\r?\n/);
+    } else {
+      nextChild.text = currentText;
+    }
+    updateGroupChild(index, childIndex, nextChild);
+  }
+
+  function addGroupChild(index: number, type: GroupChildBlock["type"]) {
+    const block = blocks[index];
+    if (block.type !== "group") return;
+    updateBlock(index, {
+      ...block,
+      children: [...block.children, createGroupChildBlock(type)],
+    });
+  }
+
+  function moveGroupChild(index: number, childIndex: number, offset: -1 | 1) {
+    const block = blocks[index];
+    if (block.type !== "group") return;
+    const target = childIndex + offset;
+    if (target < 0 || target >= block.children.length) return;
+    const children = [...block.children];
+    [children[childIndex], children[target]] = [children[target], children[childIndex]];
+    updateBlock(index, { ...block, children });
+  }
+
+  function removeGroupChild(index: number, childIndex: number) {
+    const block = blocks[index];
+    if (block.type !== "group") return;
+    updateBlock(index, {
+      ...block,
+      children: block.children.filter((_, position) => position !== childIndex),
+    });
+  }
+
   function updateInlineText(index: number, value: string) {
     const block = blocks[index];
     if (block.type === "list") {
@@ -384,10 +517,10 @@ export function StructuredArticleEditor({
   }
 
   function applyInlineTextStyle(
-    index: number,
     blockId: string,
     value: string,
     style: InlineTextStyle,
+    onValueChange: (value: string) => void,
   ) {
     const textarea = textAreaRefs.current.get(blockId);
     if (!textarea || textarea.selectionStart === textarea.selectionEnd) {
@@ -414,7 +547,7 @@ export function StructuredArticleEditor({
     const styledText = `:text[${escapedText}]{${style}="true"}`;
     const nextValue =
       value.slice(0, selectionStart) + styledText + value.slice(selectionEnd);
-    updateInlineText(index, nextValue);
+    onValueChange(nextValue);
     setTextStyleErrors((current) => {
       const next = { ...current };
       delete next[blockId];
@@ -428,10 +561,34 @@ export function StructuredArticleEditor({
     });
   }
 
+  function applyGroupChildTextStyle(
+    index: number,
+    childIndex: number,
+    child: GroupChildBlock,
+    style: InlineTextStyle,
+  ) {
+    applyInlineTextStyle(child.id, getGroupChildText(child), style, (value) => {
+      if (child.type === "list") {
+        updateGroupChild(index, childIndex, {
+          ...child,
+          items: value.split(/\r?\n/),
+        });
+      } else {
+        updateGroupChild(index, childIndex, { ...child, text: value });
+      }
+    });
+  }
+
   function changeBlockType(index: number, type: BlockType) {
     const currentText = getBlockText(blocks[index]);
     const nextBlock = createBlock(type, blocks[index].id);
-    if (
+    if (nextBlock.type === "group") {
+      nextBlock.children[0] = {
+        ...nextBlock.children[0],
+        type: "paragraph",
+        text: currentText,
+      };
+    } else if (
       nextBlock.type === "heading" ||
       nextBlock.type === "paragraph" ||
       nextBlock.type === "quote"
@@ -591,6 +748,7 @@ export function StructuredArticleEditor({
               <option value="image">Image</option>
               <option value="video">Video embed</option>
               <option value="markdown">Markdown / embed</option>
+              <option value="group">Mixed content</option>
             </select>
           </label>
         </div>
@@ -606,25 +764,28 @@ export function StructuredArticleEditor({
                 <div className="structured-block-toolbar">
                   <span className="structured-block-number">{String(index + 1).padStart(2, "0")}</span>
                   <span className="structured-semantic-tag">{semanticLabel(block)}</span>
-                  <label className="structured-type-select">
-                    Element
-                    <select
-                      value={block.type}
-                      disabled={uploadingImageId === block.id}
-                      onChange={(event) =>
-                        changeBlockType(index, event.target.value as BlockType)
-                      }
-                    >
-                      <option value="heading">Heading</option>
-                      <option value="paragraph">Paragraph</option>
-                      <option value="link">Link</option>
-                      <option value="list">List</option>
-                      <option value="quote">Quote</option>
-                      <option value="image">Image</option>
-                      <option value="video">Video embed</option>
-                      <option value="markdown">Markdown / embed</option>
-                    </select>
-                  </label>
+                  {block.type !== "group" && (
+                    <label className="structured-type-select">
+                      Element
+                      <select
+                        value={block.type}
+                        disabled={uploadingImageId === block.id}
+                        onChange={(event) =>
+                          changeBlockType(index, event.target.value as BlockType)
+                        }
+                      >
+                        <option value="heading">Heading</option>
+                        <option value="paragraph">Paragraph</option>
+                        <option value="link">Link</option>
+                        <option value="list">List</option>
+                        <option value="quote">Quote</option>
+                        <option value="image">Image</option>
+                        <option value="video">Video embed</option>
+                        <option value="markdown">Markdown / embed</option>
+                        <option value="group">Mixed content</option>
+                      </select>
+                    </label>
+                  )}
                   {block.type === "heading" && (
                     <label className="structured-type-select">
                       Heading level
@@ -690,11 +851,233 @@ export function StructuredArticleEditor({
                   </div>
                 </div>
 
+                {block.type === "group" && (
+                  <div
+                    className="structured-content-group"
+                    aria-label={`Mixed content block ${index + 1}`}
+                  >
+                    <p className="structured-content-group-help">
+                      Add multiple elements here. They will stay together as block {index + 1}.
+                    </p>
+                    {block.children.map((child, childIndex) => (
+                      <div className="structured-content-group-child" key={child.id}>
+                        <div className="structured-content-group-toolbar">
+                          <span className="structured-semantic-tag">
+                            Part {childIndex + 1}
+                          </span>
+                          <label className="structured-type-select">
+                            Element
+                            <select
+                              value={child.type}
+                              onChange={(event) =>
+                                changeGroupChildType(
+                                  index,
+                                  childIndex,
+                                  event.target.value as GroupChildBlock["type"],
+                                )
+                              }
+                            >
+                              <option value="heading">Heading</option>
+                              <option value="paragraph">Paragraph</option>
+                              <option value="list">List</option>
+                              <option value="quote">Quote</option>
+                            </select>
+                          </label>
+                          {child.type === "heading" && (
+                            <label className="structured-type-select">
+                              Heading level
+                              <select
+                                value={child.level}
+                                onChange={(event) =>
+                                  updateGroupChild(index, childIndex, {
+                                    ...child,
+                                    level: Number(event.target.value) as HeadingLevel,
+                                  })
+                                }
+                              >
+                                {[1, 2, 3, 4, 5, 6].map((level) => (
+                                  <option key={level} value={level}>
+                                    H{level}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                          {child.type === "list" && (
+                            <label className="structured-type-select">
+                              List style
+                              <select
+                                value={child.ordered ? "ordered" : "unordered"}
+                                onChange={(event) =>
+                                  updateGroupChild(index, childIndex, {
+                                    ...child,
+                                    ordered: event.target.value === "ordered",
+                                  })
+                                }
+                              >
+                                <option value="unordered">Bulleted</option>
+                                <option value="ordered">Numbered</option>
+                              </select>
+                            </label>
+                          )}
+                          <div className="structured-block-actions">
+                            <button
+                              type="button"
+                              aria-label={`Move part ${childIndex + 1} up`}
+                              disabled={childIndex === 0}
+                              onClick={() => moveGroupChild(index, childIndex, -1)}
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Move part ${childIndex + 1} down`}
+                              disabled={childIndex === block.children.length - 1}
+                              onClick={() => moveGroupChild(index, childIndex, 1)}
+                            >
+                              ↓
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Remove part ${childIndex + 1}`}
+                              onClick={() => removeGroupChild(index, childIndex)}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                        {child.type === "heading" && (
+                          <>
+                            <InlineTextStyleControls
+                              onApply={(style) =>
+                                applyGroupChildTextStyle(index, childIndex, child, style)
+                              }
+                              message={textStyleErrors[child.id]}
+                            />
+                            <textarea
+                              ref={(element) => {
+                                if (element) textAreaRefs.current.set(child.id, element);
+                                else textAreaRefs.current.delete(child.id);
+                              }}
+                              aria-label={`Part ${childIndex + 1} heading text`}
+                              rows={2}
+                              placeholder="Write a heading…"
+                              value={child.text}
+                              onChange={(event) =>
+                                updateGroupChild(index, childIndex, {
+                                  ...child,
+                                  text: event.target.value,
+                                })
+                              }
+                            />
+                          </>
+                        )}
+                        {child.type === "paragraph" && (
+                          <>
+                            <InlineTextStyleControls
+                              onApply={(style) =>
+                                applyGroupChildTextStyle(index, childIndex, child, style)
+                              }
+                              message={textStyleErrors[child.id]}
+                            />
+                            <textarea
+                              ref={(element) => {
+                                if (element) textAreaRefs.current.set(child.id, element);
+                                else textAreaRefs.current.delete(child.id);
+                              }}
+                              aria-label={`Part ${childIndex + 1} paragraph text`}
+                              rows={4}
+                              placeholder="Write a paragraph…"
+                              value={child.text}
+                              onChange={(event) =>
+                                updateGroupChild(index, childIndex, {
+                                  ...child,
+                                  text: event.target.value,
+                                })
+                              }
+                            />
+                          </>
+                        )}
+                        {child.type === "list" && (
+                          <>
+                            <InlineTextStyleControls
+                              onApply={(style) =>
+                                applyGroupChildTextStyle(index, childIndex, child, style)
+                              }
+                              message={textStyleErrors[child.id]}
+                            />
+                            <textarea
+                              ref={(element) => {
+                                if (element) textAreaRefs.current.set(child.id, element);
+                                else textAreaRefs.current.delete(child.id);
+                              }}
+                              aria-label={`Part ${childIndex + 1} list items`}
+                              rows={Math.max(3, child.items.length)}
+                              placeholder="Write one list item per line…"
+                              value={child.items.join("\n")}
+                              onChange={(event) =>
+                                updateGroupChild(index, childIndex, {
+                                  ...child,
+                                  items: event.target.value.split(/\r?\n/),
+                                })
+                              }
+                            />
+                          </>
+                        )}
+                        {child.type === "quote" && (
+                          <>
+                            <InlineTextStyleControls
+                              onApply={(style) =>
+                                applyGroupChildTextStyle(index, childIndex, child, style)
+                              }
+                              message={textStyleErrors[child.id]}
+                            />
+                            <textarea
+                              ref={(element) => {
+                                if (element) textAreaRefs.current.set(child.id, element);
+                                else textAreaRefs.current.delete(child.id);
+                              }}
+                              aria-label={`Part ${childIndex + 1} quote text`}
+                              rows={3}
+                              placeholder="Write a quotation…"
+                              value={child.text}
+                              onChange={(event) =>
+                                updateGroupChild(index, childIndex, {
+                                  ...child,
+                                  text: event.target.value,
+                                })
+                              }
+                            />
+                          </>
+                        )}
+                      </div>
+                    ))}
+                    <label className="structured-add-block">
+                      Add element
+                      <select
+                        value=""
+                        onChange={(event) => {
+                          const type = event.target.value as GroupChildBlock["type"];
+                          if (type) addGroupChild(index, type);
+                        }}
+                      >
+                        <option value="">Choose element…</option>
+                        <option value="heading">Heading</option>
+                        <option value="paragraph">Paragraph</option>
+                        <option value="list">List</option>
+                        <option value="quote">Quote</option>
+                      </select>
+                    </label>
+                  </div>
+                )}
+
                 {block.type === "heading" && (
                   <>
                     <InlineTextStyleControls
                       onApply={(style) =>
-                        applyInlineTextStyle(index, block.id, block.text, style)
+                        applyInlineTextStyle(block.id, block.text, style, (value) =>
+                          updateInlineText(index, value),
+                        )
                       }
                       message={textStyleErrors[block.id]}
                     />
@@ -717,7 +1100,9 @@ export function StructuredArticleEditor({
                   <>
                     <InlineTextStyleControls
                       onApply={(style) =>
-                        applyInlineTextStyle(index, block.id, block.text, style)
+                        applyInlineTextStyle(block.id, block.text, style, (value) =>
+                          updateInlineText(index, value),
+                        )
                       }
                       message={textStyleErrors[block.id]}
                     />
@@ -760,7 +1145,12 @@ export function StructuredArticleEditor({
                   <>
                     <InlineTextStyleControls
                       onApply={(style) =>
-                        applyInlineTextStyle(index, block.id, block.items.join("\n"), style)
+                        applyInlineTextStyle(
+                          block.id,
+                          block.items.join("\n"),
+                          style,
+                          (value) => updateInlineText(index, value),
+                        )
                       }
                       message={textStyleErrors[block.id]}
                     />
@@ -786,7 +1176,9 @@ export function StructuredArticleEditor({
                   <>
                     <InlineTextStyleControls
                       onApply={(style) =>
-                        applyInlineTextStyle(index, block.id, block.text, style)
+                        applyInlineTextStyle(block.id, block.text, style, (value) =>
+                          updateInlineText(index, value),
+                        )
                       }
                       message={textStyleErrors[block.id]}
                     />

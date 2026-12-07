@@ -2,7 +2,7 @@ import React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkDirective from "remark-directive";
 import type { Root } from "mdast";
-import type { TextDirective } from "mdast-util-directive";
+import type { ContainerDirective, TextDirective } from "mdast-util-directive";
 import type { Node, Parent } from "unist";
 import type { Plugin } from "unified";
 import { getVideoEmbedUrl } from "@/lib/article-media";
@@ -65,6 +65,17 @@ const remarkArticleTextStyles: Plugin<[], Root> = () => (tree) => {
           ...directive.data,
           hName: "span",
           hProperties: { className: classNames },
+        };
+      }
+    }
+
+    if (node.type === "containerDirective") {
+      const directive = node as ContainerDirective;
+      if (directive.name === "article-content") {
+        directive.data = {
+          ...directive.data,
+          hName: "div",
+          hProperties: { className: ["article-content-group"] },
         };
       }
     }
@@ -339,6 +350,12 @@ export function ArticleMarkdown({ content }: { content: string }) {
       <ReactMarkdown
         remarkPlugins={[remarkDirective, remarkArticleTextStyles]}
         components={{
+          div({ children, className }) {
+            if (className?.split(/\s+/).includes("article-content-group")) {
+              return <>{children}</>;
+            }
+            return <div className={className}>{children}</div>;
+          },
           span({ children, className }) {
             if (!className?.split(/\s+/).includes("article-text-style")) {
               return <span className={className}>{children}</span>;
