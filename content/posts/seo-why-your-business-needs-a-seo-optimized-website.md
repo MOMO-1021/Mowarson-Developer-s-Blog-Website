@@ -39,7 +39,7 @@ A SEO Optimized website means a website built to make sure that Search engines c
 - Technical Health : Fast Load times, mobile-friendliness & Clean Structure.
 - Authority : Other Reputable Sites linking to yours.
 
-## [Write: Next H2 section]
+![Image depicting the "The Three pillars search engines reward" ](/blog-media/7dc92ead-de7b-4f2d-b57a-4bac657b8b89.webp "dimensions=1376x768")
 
 [Write: Develop the next idea. Add a practical example, evidence, or steps the reader can apply.]
 
