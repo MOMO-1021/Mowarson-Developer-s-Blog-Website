@@ -2,12 +2,9 @@
 
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
-import { getVideoEmbedUrl, uploadArticleImage } from "@/lib/article-media";
 import {
   CATEGORY_META,
   FORMAT_LABELS,
-  INFOGRAPHIC_SNIPPETS,
   buildPrefixedSlug,
   type PostCategory,
   type PostFormat,
@@ -16,13 +13,7 @@ import {
   BLOG_POST_BODY_TEMPLATE,
   BLOG_POST_TEMPLATE_ELEMENTS,
 } from "@/lib/blog-post-template";
-import {
-  ARTICLE_FONT_FAMILIES,
-  createCustomFontValue,
-  getArticleFontStack,
-} from "@/lib/article-text-styles";
 import { ArticleMarkdown } from "../components/article-markdown-client";
-import { InfographicEditor } from "../components/infographic-editor";
 import { StructuredArticleEditor } from "../components/structured-article-editor";
 import KanbanBoard from "../components/kanban-board";
 
@@ -124,70 +115,6 @@ function isUploadedArticleImageUrl(url: string): boolean {
   );
 }
 
-type TextBoxShape = "rounded" | "square" | "pill";
-
-interface TextStyleDirectiveRange {
-  start: number;
-  end: number;
-  contentStart: number;
-  contentEnd: number;
-  attributes: string;
-}
-
-function findTextStyleDirectiveRange(
-  body: string,
-  selectionStart: number,
-  selectionEnd: number,
-): TextStyleDirectiveRange | null {
-  const start = body.lastIndexOf(":text[", selectionStart);
-  if (start < 0) return null;
-
-  const contentStart = start + ":text[".length;
-  let depth = 1;
-  let escaped = false;
-  let contentEnd = -1;
-
-  for (let index = contentStart; index < body.length; index += 1) {
-    const character = body[index];
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (character === "\\") {
-      escaped = true;
-      continue;
-    }
-    if (character === "[") depth += 1;
-    if (character === "]") {
-      depth -= 1;
-      if (depth === 0) {
-        contentEnd = index;
-        break;
-      }
-    }
-  }
-
-  if (
-    contentEnd < 0 ||
-    selectionStart < contentStart ||
-    selectionEnd > contentEnd ||
-    body[contentEnd + 1] !== "{"
-  ) {
-    return null;
-  }
-
-  const attributesEnd = body.indexOf("}", contentEnd + 2);
-  if (attributesEnd < 0) return null;
-
-  return {
-    start,
-    end: attributesEnd + 1,
-    contentStart,
-    contentEnd,
-    attributes: body.slice(contentEnd + 2, attributesEnd),
-  };
-}
-
 function slugFromTitle(title: string) {
   return title
     .toLowerCase()
@@ -236,37 +163,13 @@ export default function AdminPage() {
   const [editorPreview, setEditorPreview] = useState(false);
   const [structuredEditor, setStructuredEditor] = useState(true);
   const [templateGuideOpen, setTemplateGuideOpen] = useState(false);
-  const [textFont, setTextFont] = useState("system");
-  const [customFont, setCustomFont] = useState("");
-  const [textSize, setTextSize] = useState(18);
-  const [textColor, setTextColor] = useState("#1d4ed8");
-  const [textWeight, setTextWeight] = useState(400);
-  const [textItalic, setTextItalic] = useState(false);
-  const [textBackgroundEnabled, setTextBackgroundEnabled] = useState(false);
-  const [textBackgroundColor, setTextBackgroundColor] = useState("#dbeafe");
-  const [textBoxShape, setTextBoxShape] = useState<TextBoxShape>("rounded");
-  const [selectedTextRange, setSelectedTextRange] = useState<{
-    start: number;
-    end: number;
-  } | null>(null);
-  const selectedTextRangeRef = useRef<{ start: number; end: number } | null>(null);
   const [uploadedFonts, setUploadedFonts] = useState<UploadedArticleFont[]>([]);
-  const [fontName, setFontName] = useState("");
-  const [selectedFontFile, setSelectedFontFile] = useState<File | null>(null);
   const [uploadingFont, setUploadingFont] = useState(false);
-  const [imageAlt, setImageAlt] = useState("");
-  const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [selectedFeaturedImage, setSelectedFeaturedImage] = useState<File | null>(null);
   const [uploadingFeaturedImage, setUploadingFeaturedImage] = useState(false);
   const [pendingImageDeletes, setPendingImageDeletes] = useState<UploadedArticleImage[]>([]);
   const [deletingImageUrl, setDeletingImageUrl] = useState<string | null>(null);
-  const imageFileInputRef = useRef<HTMLInputElement>(null);
   const featuredImageFileInputRef = useRef<HTMLInputElement>(null);
-  const fontFileInputRef = useRef<HTMLInputElement>(null);
-  const markdownEditorRef = useRef<HTMLTextAreaElement>(null);
-  const [videoUrl, setVideoUrl] = useState("");
-  const [videoTitle, setVideoTitle] = useState("");
-  const [uploadingImage, setUploadingImage] = useState(false);
   const [loadingPosts, setLoadingPosts] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
@@ -302,15 +205,8 @@ export default function AdminPage() {
     setShowEditor(true);
     setEditorPreview(false);
     setStructuredEditor(true);
-    setImageAlt("");
-    setSelectedImage(null);
     setSelectedFeaturedImage(null);
-    selectedTextRangeRef.current = null;
-    setSelectedTextRange(null);
-    if (imageFileInputRef.current) imageFileInputRef.current.value = "";
     if (featuredImageFileInputRef.current) featuredImageFileInputRef.current.value = "";
-    setVideoUrl("");
-    setVideoTitle("");
     setMessage("");
     setError("");
   }
@@ -321,15 +217,8 @@ export default function AdminPage() {
     setShowEditor(true);
     setEditorPreview(false);
     setStructuredEditor(true);
-    setImageAlt("");
-    setSelectedImage(null);
     setSelectedFeaturedImage(null);
-    selectedTextRangeRef.current = null;
-    setSelectedTextRange(null);
-    if (imageFileInputRef.current) imageFileInputRef.current.value = "";
     if (featuredImageFileInputRef.current) featuredImageFileInputRef.current.value = "";
-    setVideoUrl("");
-    setVideoTitle("");
     setMessage("");
     setError("");
   }
@@ -449,146 +338,16 @@ export default function AdminPage() {
     }
   }
 
-  function appendToArticle(markdown: string) {
-    setPost((current) => ({
-      ...current,
-      body: `${current.body.trimEnd()}\n\n${markdown}\n`,
-    }));
-  }
-
-  function rememberTextSelection(textarea: HTMLTextAreaElement) {
-    const { selectionStart, selectionEnd } = textarea;
-    const range =
-      selectionStart < selectionEnd
-        ? { start: selectionStart, end: selectionEnd }
-        : null;
-    selectedTextRangeRef.current = range;
-    setSelectedTextRange(range);
-  }
-
-  function preserveEditorSelection() {
-    const textarea = markdownEditorRef.current;
-    if (textarea && textarea.selectionStart < textarea.selectionEnd) {
-      rememberTextSelection(textarea);
-    }
-  }
-
-  function applyTextStyle() {
-    const textarea = markdownEditorRef.current;
-    if (editorPreview || structuredEditor || !textarea) {
-      setError("Switch to Markdown mode to select and style text.");
-      return;
-    }
-
-    const range =
-      selectedTextRangeRef.current ?? selectedTextRange ?? {
-        start: textarea.selectionStart,
-        end: textarea.selectionEnd,
-      };
-    const { start: selectionStart, end: selectionEnd } = range;
-    if (selectionStart === selectionEnd) {
-      setError("Select the text you want to style in the article editor.");
-      return;
-    }
-
-    const selectedText = post.body.slice(selectionStart, selectionEnd);
-    if (!selectedText.trim()) {
-      setError("Select some text before applying styles.");
-      return;
-    }
-    if (/\r?\n\s*\r?\n/.test(selectedText)) {
-      setError("Apply styles to one paragraph at a time.");
-      return;
-    }
-
-    const availableFonts = getAvailableUploadedFonts(post.body, uploadedFonts);
-    const uploadedFont = availableFonts.find(
-      (font) => textFont === `uploaded:${font.id}`,
-    );
-    const fontValue =
-      textFont === "custom"
-        ? createCustomFontValue(customFont)
-        : textFont === "upload"
-          ? null
-          : textFont.startsWith("uploaded:")
-            ? uploadedFont
-              ? textFont
-              : null
-            : textFont;
-    if (!fontValue) {
-      setError(
-        textFont === "upload"
-          ? "Upload a font file before applying it."
-          : "Enter a valid custom font name or upload the font file.",
-      );
-      return;
-    }
-    if (!Number.isInteger(textSize) || textSize < 8 || textSize > 72) {
-      setError("Choose a font size between 8 and 72 pixels.");
-      return;
-    }
-
-    const escapedText = selectedText
-      .replace(/\\/g, "\\\\")
-      .replace(/\]/g, "\\]");
-    const uploadedFontAttributes = uploadedFont
-      ? ` fontUrl="${uploadedFont.url}" fontName="${encodeURIComponent(uploadedFont.name)}"`
-      : "";
-    const boxAttributes = textBackgroundEnabled
-      ? ` background="${textBackgroundColor}" shape="${textBoxShape}"`
-      : "";
-    const styleAttributes = `font="${fontValue}"${uploadedFontAttributes} size="${textSize}" color="${textColor}" weight="${textWeight}" italic="${textItalic}"${boxAttributes}`;
-    const styledText = `:text[${escapedText}]{${styleAttributes}}`;
-    const existingDirective = findTextStyleDirectiveRange(
-      post.body,
-      selectionStart,
-      selectionEnd,
-    );
-    let replaceStart = selectionStart;
-    let replaceEnd = selectionEnd;
-    let replacement = styledText;
-
-    if (existingDirective) {
-      const before = post.body.slice(existingDirective.contentStart, selectionStart);
-      const after = post.body.slice(selectionEnd, existingDirective.contentEnd);
-      const preservedBefore = before
-        ? `:text[${before}]{${existingDirective.attributes}}`
-        : "";
-      const preservedAfter = after
-        ? `:text[${after}]{${existingDirective.attributes}}`
-        : "";
-      replaceStart = existingDirective.start;
-      replaceEnd = existingDirective.end;
-      replacement = `${preservedBefore}${styledText}${preservedAfter}`;
-    }
-    const body =
-      post.body.slice(0, replaceStart) +
-      replacement +
-      post.body.slice(replaceEnd);
-    setPost({ ...post, body });
-    selectedTextRangeRef.current = null;
-    setSelectedTextRange(null);
-    setError("");
-    setEditorPreview(true);
-    setMessage("Formatting applied in Live Preview. Save the article to keep this change.");
-  }
-
-  async function uploadFont() {
-    if (!selectedFontFile) {
-      setError("Choose a font file to upload.");
-      return;
-    }
-    if (!fontName.trim()) {
-      setError("Enter a name for this font.");
-      return;
-    }
-
+  async function uploadFont(
+    file: File,
+    name: string,
+  ): Promise<UploadedArticleFont> {
     setUploadingFont(true);
     setError("");
     setMessage("");
     try {
       const formData = new FormData();
-      formData.set("file", selectedFontFile);
+      formData.set("file", file);
       const response = await fetch("/api/admin/fonts", {
         method: "POST",
         body: formData,
@@ -614,55 +373,23 @@ export default function AdminPage() {
         throw new Error("The font upload returned an invalid file path.");
       }
 
-      const uploadedFont = { id: result.id, name: fontName.trim(), url: result.url };
+      const uploadedFont = { id: result.id, name: name.trim(), url: result.url };
       setUploadedFonts((current) =>
         current.some((font) => font.id === uploadedFont.id)
           ? current
           : [...current, uploadedFont],
       );
-      setTextFont(`uploaded:${uploadedFont.id}`);
-      setSelectedFontFile(null);
-      setFontName("");
-      if (fontFileInputRef.current) fontFileInputRef.current.value = "";
-      setMessage("Font uploaded. Select text and apply it to use the font.");
+      setMessage("Font uploaded and ready to use in this block.");
+      return uploadedFont;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The font could not be uploaded.");
+      const error =
+        cause instanceof Error
+          ? cause
+          : new Error("The font could not be uploaded.");
+      setError(error.message);
+      throw error;
     } finally {
       setUploadingFont(false);
-    }
-  }
-
-  async function uploadImage() {
-    if (!selectedImage) {
-      setError("Choose a photo to upload.");
-      return;
-    }
-    if (!imageAlt.trim()) {
-      setError("Add a short image description before uploading.");
-      return;
-    }
-
-    setUploadingImage(true);
-    setError("");
-    setMessage("");
-    try {
-      const uploadedImage = await uploadArticleImage(selectedImage);
-      const safeAlt = imageAlt
-        .trim()
-        .replace(/\\/g, "\\\\")
-        .replace(/\[/g, "\\[")
-        .replace(/\]/g, "\\]");
-      appendToArticle(
-        `![${safeAlt}](${uploadedImage.url} "dimensions=${uploadedImage.width}x${uploadedImage.height}")`,
-      );
-      setMessage("Image uploaded and added to your article.");
-      setImageAlt("");
-      setSelectedImage(null);
-      if (imageFileInputRef.current) imageFileInputRef.current.value = "";
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The image could not be uploaded.");
-    } finally {
-      setUploadingImage(false);
     }
   }
 
@@ -711,22 +438,6 @@ export default function AdminPage() {
     } finally {
       setUploadingFeaturedImage(false);
     }
-  }
-
-  function insertVideo() {
-    if (!getVideoEmbedUrl(videoUrl)) {
-      setError("Enter a valid YouTube or Vimeo video URL.");
-      return;
-    }
-    const block = `\`\`\`video\n${JSON.stringify({
-      url: videoUrl.trim(),
-      ...(videoTitle.trim() ? { title: videoTitle.trim() } : {}),
-    }, null, 2)}\n\`\`\``;
-    appendToArticle(block);
-    setVideoUrl("");
-    setVideoTitle("");
-    setError("");
-    setMessage("Video embed added to your article.");
   }
 
   async function deletePost(selected: AdminPost) {
@@ -812,36 +523,6 @@ export default function AdminPage() {
     ),
   ];
   const availableUploadedFonts = getAvailableUploadedFonts(post.body, uploadedFonts);
-  const selectedStyleText = selectedTextRange
-    ? post.body.slice(selectedTextRange.start, selectedTextRange.end).trim()
-    : "";
-  const previewFontValue =
-    textFont === "custom"
-      ? createCustomFontValue(customFont) ?? "system"
-      : textFont;
-  const previewFont = availableUploadedFonts.find(
-    (font) => textFont === `uploaded:${font.id}`,
-  );
-  const textStylePreview: CSSProperties = {
-    fontFamily: getArticleFontStack(previewFontValue) ?? undefined,
-    fontSize: `${textSize}px`,
-    fontWeight: textWeight,
-    fontStyle: textItalic ? "italic" : "normal",
-    color: textColor,
-    fontSynthesis: "weight style",
-    ...(textBackgroundEnabled
-      ? {
-          backgroundColor: textBackgroundColor,
-          borderRadius:
-            textBoxShape === "pill"
-              ? "999px"
-              : textBoxShape === "rounded"
-                ? "0.55rem"
-                : "0",
-          padding: "0.12em 0.38em",
-        }
-      : {}),
-  };
 
   return (
     <main className="admin-page">
@@ -1216,326 +897,20 @@ export default function AdminPage() {
                   >
                     Live Preview
                   </button>
-                  <button
-                    type="button"
-                    className={`editor-mode-btn${templateGuideOpen ? " is-active" : ""}`}
-                    aria-expanded={templateGuideOpen}
-                    aria-controls="blog-post-template-guide"
-                    onClick={() => setTemplateGuideOpen((open) => !open)}
-                  >
-                    {templateGuideOpen ? "Hide template guide" : "15-element template"}
-                  </button>
-                </div>
-                <div
-                  className={`editor-toolbar-group text-style-controls${structuredEditor ? " is-hidden" : ""}`}
-                  onMouseDownCapture={preserveEditorSelection}
-                >
-                  <label className="media-input-label">
-                    Font face
-                    <select
-                      value={textFont}
-                      onChange={(event) => setTextFont(event.target.value)}
+                  {structuredEditor && !editorPreview && (
+                    <button
+                      type="button"
+                      className={`editor-mode-btn${templateGuideOpen ? " is-active" : ""}`}
+                      aria-expanded={templateGuideOpen}
+                      aria-controls="blog-post-template-guide"
+                      onClick={() => setTemplateGuideOpen((open) => !open)}
                     >
-                      {ARTICLE_FONT_FAMILIES.map((font) => (
-                        <option key={font.value} value={font.value}>
-                          {font.label}
-                        </option>
-                      ))}
-                      {availableUploadedFonts.map((font) => (
-                        <option key={font.id} value={`uploaded:${font.id}`}>
-                          {font.name} (uploaded)
-                        </option>
-                      ))}
-                      <option value="custom">Use an installed font…</option>
-                      <option value="upload">Upload a font file…</option>
-                    </select>
-                  </label>
-                  {textFont === "custom" && (
-                    <label className="media-input-label">
-                      Installed font name
-                      <input
-                        value={customFont}
-                        maxLength={50}
-                        placeholder="e.g. Aptos (readers need it installed)"
-                        onChange={(event) => setCustomFont(event.target.value)}
-                      />
-                    </label>
+                      {templateGuideOpen ? "Hide template guide" : "15-element template"}
+                    </button>
                   )}
-                  {textFont === "upload" && (
-                    <>
-                      <label className="media-input-label">
-                        Font name
-                        <input
-                          value={fontName}
-                          maxLength={60}
-                          placeholder="e.g. My Brand Font"
-                          onChange={(event) => setFontName(event.target.value)}
-                        />
-                      </label>
-                      <label className="media-input-label">
-                        Choose font file
-                        <input
-                          ref={fontFileInputRef}
-                          type="file"
-                          accept=".woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf,font/otf"
-                          disabled={uploadingFont}
-                          onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            if (file) {
-                              setSelectedFontFile(file);
-                              setError("");
-                            }
-                          }}
-                        />
-                      </label>
-                      <span className="media-help">WOFF2, WOFF, TTF, or OTF; max 8 MB</span>
-                      {selectedFontFile && (
-                        <span className="media-help">{selectedFontFile.name}</span>
-                      )}
-                      <button
-                        type="button"
-                        className="kb-chip"
-                        disabled={uploadingFont || !fontName.trim() || !selectedFontFile}
-                        onClick={() => void uploadFont()}
-                      >
-                        {uploadingFont ? "Uploading font…" : "Upload font"}
-                      </button>
-                    </>
-                  )}
-                  <label className="media-input-label">
-                    Size (px)
-                    <input
-                      type="number"
-                      min={8}
-                      max={72}
-                      value={textSize}
-                      onChange={(event) => setTextSize(Number(event.target.value))}
-                    />
-                  </label>
-                  <label className="media-input-label">
-                    Weight
-                    <select
-                      value={textWeight}
-                      onChange={(event) => setTextWeight(Number(event.target.value))}
-                    >
-                      <option value={100}>Thin (100)</option>
-                      <option value={200}>Extra-light (200)</option>
-                      <option value={300}>Light (300)</option>
-                      <option value={400}>Normal (400)</option>
-                      <option value={500}>Medium (500)</option>
-                      <option value={600}>Semi-bold (600)</option>
-                      <option value={700}>Bold (700)</option>
-                      <option value={800}>Extra-bold (800)</option>
-                      <option value={900}>Black (900)</option>
-                    </select>
-                  </label>
-                  <label className="media-input-label">
-                    Text color
-                    <input
-                      type="color"
-                      value={textColor}
-                      onChange={(event) => setTextColor(event.target.value)}
-                    />
-                  </label>
-                  <label className="media-italic-toggle">
-                    <input
-                      type="checkbox"
-                      checked={textItalic}
-                      onChange={(event) => setTextItalic(event.target.checked)}
-                    />
-                    Italic
-                  </label>
-                  <label className="media-italic-toggle">
-                    <input
-                      type="checkbox"
-                      checked={textBackgroundEnabled}
-                      onChange={(event) =>
-                        setTextBackgroundEnabled(event.target.checked)
-                      }
-                    />
-                    Background box
-                  </label>
-                  {textBackgroundEnabled && (
-                    <>
-                      <label className="media-input-label">
-                        Background color
-                        <input
-                          type="color"
-                          value={textBackgroundColor}
-                          onChange={(event) =>
-                            setTextBackgroundColor(event.target.value)
-                          }
-                        />
-                      </label>
-                      <label className="media-input-label">
-                        Box shape
-                        <select
-                          value={textBoxShape}
-                          onChange={(event) =>
-                            setTextBoxShape(event.target.value as TextBoxShape)
-                          }
-                        >
-                          <option value="rounded">Rounded</option>
-                          <option value="square">Square</option>
-                          <option value="pill">Pill</option>
-                        </select>
-                      </label>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    className="kb-chip"
-                    disabled={editorPreview || structuredEditor}
-                    onClick={applyTextStyle}
-                  >
-                    Apply / update selection
-                  </button>
-                  <span className="media-help">
-                    Select text in Markdown mode. Select styled text again to update it.
-                  </span>
-                  {previewFont && (
-                    <style>
-                      {`@font-face{font-family:"article-font-${previewFont.id}";src:url("${previewFont.url}");font-weight:400;font-display:swap;}`}
-                    </style>
-                  )}
-                  <div className="text-style-preview" aria-live="polite">
-                    <div className="text-style-preview-heading">
-                      <div>
-                        <strong>Live style preview</strong>
-                        <span>Change the controls to compare options before applying.</span>
-                      </div>
-                      <span className="text-style-preview-size">{textSize}px</span>
-                    </div>
-                    <div className="text-style-preview-swatch">
-                      <span style={textStylePreview}>
-                        {selectedStyleText ||
-                          "Select a phrase in Markdown mode to preview your formatting."}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                {!structuredEditor && (
-                  <>
-                    <div className="editor-toolbar-group">
-                      <label className="media-input-label">
-                        Image description (required)
-                        <input
-                          value={imageAlt}
-                          maxLength={200}
-                          placeholder="Describe the image"
-                          onChange={(event) => setImageAlt(event.target.value)}
-                        />
-                      </label>
-                      <label className="media-input-label media-file-label">
-                        Choose photo
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp,image/gif"
-                          ref={imageFileInputRef}
-                          disabled={uploadingImage}
-                          onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            if (file) {
-                              setSelectedImage(file);
-                              setError("");
-                            }
-                          }}
-                        />
-                      </label>
-                      {selectedImage && (
-                        <span className="media-help">Selected: {selectedImage.name}</span>
-                      )}
-                      <button
-                        type="button"
-                        className="kb-chip"
-                        disabled={uploadingImage || !selectedImage || !imageAlt.trim()}
-                        onClick={() => void uploadImage()}
-                      >
-                        {uploadingImage ? "Uploading…" : "Upload & insert photo"}
-                      </button>
-                      <span className="media-help">
-                        Choose a photo and add its description, then upload it into the article.
-                      </span>
-                      <span className="media-help">JPEG, PNG, WebP, or GIF; max 8 MB</span>
-                    </div>
-                    {mediaImages.length > 0 && (
-                      <div className="media-photo-list" role="group" aria-label="Uploaded post images">
-                        <strong>Uploaded images used by this post</strong>
-                        {mediaImages.map((image) => {
-                          const retrying = pendingImageDeletes.some(
-                            (pending) => pending.url === image.url,
-                          );
-                          return (
-                            <div className="media-photo-item" key={image.url}>
-                              <img
-                                src={image.url}
-                                alt={image.alt}
-                                width={42}
-                                height={42}
-                                loading="lazy"
-                                decoding="async"
-                              />
-                              <span>{image.alt || "Uploaded photo"}</span>
-                              <button
-                                type="button"
-                                className="media-photo-delete"
-                                disabled={saving || deletingImageUrl === image.url}
-                                onClick={() => void deleteArticleImage(image)}
-                              >
-                                {deletingImageUrl === image.url
-                                  ? "Deleting…"
-                                  : retrying
-                                    ? "Retry delete"
-                                    : "Delete"}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                    <div className="editor-toolbar-group">
-                      <label className="media-input-label">
-                        YouTube or Vimeo URL
-                        <input
-                          type="url"
-                          value={videoUrl}
-                          placeholder="https://youtu.be/…"
-                          onChange={(event) => setVideoUrl(event.target.value)}
-                        />
-                      </label>
-                      <label className="media-input-label">
-                        Video title (optional)
-                        <input
-                          value={videoTitle}
-                          maxLength={160}
-                          placeholder="Describe the video"
-                          onChange={(event) => setVideoTitle(event.target.value)}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="kb-chip"
-                        disabled={!videoUrl.trim()}
-                        onClick={insertVideo}
-                      >
-                        + Embed video
-                      </button>
-                    </div>
-                  </>
-                )}
-                <div className="editor-toolbar-group">
-                  <button
-                    type="button"
-                    className="kb-chip"
-                    onClick={() =>
-                      setPost({ ...post, body: `${post.body}\n\n${INFOGRAPHIC_SNIPPETS.callout}` })
-                    }
-                  >
-                    + Callout
-                  </button>
                 </div>
               </div>
-              {templateGuideOpen && (
+              {structuredEditor && !editorPreview && templateGuideOpen && (
                 <section
                   className="post-template-guide"
                   id="blog-post-template-guide"
@@ -1568,43 +943,68 @@ export default function AdminPage() {
                   </ol>
                 </section>
               )}
-              <InfographicEditor
-                body={post.body}
-                format={post.format ?? "guide"}
-                onBodyChange={(body) => setPost((current) => ({ ...current, body }))}
-              />
               {editorPreview ? (
                 <div className="editor-preview post-content">
                   <ArticleMarkdown content={post.body} />
                 </div>
               ) : structuredEditor ? (
-                <StructuredArticleEditor
-                  body={post.body}
-                  onBodyChange={(body) =>
-                    setPost((current) => ({ ...current, body }))
-                  }
-                />
+                <>
+                  {mediaImages.length > 0 && (
+                    <div className="media-photo-list" role="group" aria-label="Uploaded post images">
+                      <strong>Uploaded images used by this post</strong>
+                      {mediaImages.map((image) => {
+                        const retrying = pendingImageDeletes.some(
+                          (pending) => pending.url === image.url,
+                        );
+                        return (
+                          <div className="media-photo-item" key={image.url}>
+                            <img
+                              src={image.url}
+                              alt={image.alt}
+                              width={42}
+                              height={42}
+                              loading="lazy"
+                              decoding="async"
+                            />
+                            <span>{image.alt || "Uploaded photo"}</span>
+                            <button
+                              type="button"
+                              className="media-photo-delete"
+                              disabled={saving || deletingImageUrl === image.url}
+                              onClick={() => void deleteArticleImage(image)}
+                            >
+                              {deletingImageUrl === image.url
+                                ? "Deleting…"
+                                : retrying
+                                  ? "Retry delete"
+                                  : "Delete"}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <StructuredArticleEditor
+                    body={post.body}
+                    format={post.format ?? "guide"}
+                    uploadedFonts={availableUploadedFonts}
+                    onUploadFont={uploadFont}
+                    uploadingFont={uploadingFont}
+                    onBodyChange={(body) =>
+                      setPost((current) => ({ ...current, body }))
+                    }
+                  />
+                </>
               ) : (
                 <label className="markdown-label">
-                  Markdown source <span>Advanced editing for Markdown, photos, YouTube/Vimeo embeds, callouts, and infographics.</span>
+                  Markdown source
                   <textarea
                     className="markdown-editor"
-                    ref={markdownEditorRef}
                     required
                     value={post.body}
-                    onSelect={(event) => rememberTextSelection(event.currentTarget)}
-                    onKeyUp={(event) => rememberTextSelection(event.currentTarget)}
-                    onMouseUp={(event) => rememberTextSelection(event.currentTarget)}
-                    onBlur={(event) => {
-                      if (event.currentTarget.selectionStart < event.currentTarget.selectionEnd) {
-                        rememberTextSelection(event.currentTarget);
-                      }
-                    }}
-                    onChange={(event) => {
-                      setPost({ ...post, body: event.target.value });
-                      selectedTextRangeRef.current = null;
-                      setSelectedTextRange(null);
-                    }}
+                    onChange={(event) =>
+                      setPost({ ...post, body: event.target.value })
+                    }
                   />
                 </label>
               )}

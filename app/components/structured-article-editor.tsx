@@ -2,13 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getVideoEmbedUrl, uploadArticleImage } from "@/lib/article-media";
+import {
+  ARTICLE_FONT_FAMILIES,
+  createCustomFontValue,
+  getArticleFontStack,
+} from "@/lib/article-text-styles";
+import type { PostFormat } from "@/lib/blog-taxonomy";
+import { InfographicEditor } from "./infographic-editor";
 
 type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 type GroupChildBlockData =
   | { type: "heading"; level: HeadingLevel; text: string }
   | { type: "paragraph"; text: string }
   | { type: "list"; ordered: boolean; items: string[] }
-  | { type: "quote"; text: string };
+  | { type: "quote"; text: string }
+  | { type: "image"; alt: string; url: string; title: string }
+  | { type: "video"; url: string; title: string };
 type GroupChildBlock = GroupChildBlockData & { id: string };
 
 type ArticleBlockData =
@@ -23,10 +32,13 @@ type ArticleBlockData =
   | { type: "group"; children: GroupChildBlock[] };
 
 type ArticleBlock = ArticleBlockData & { id: string };
+type ImageBlock = Extract<ArticleBlockData, { type: "image" }>;
 type BlockType = ArticleBlock["type"];
 type InsertPosition = "start" | "end" | `after:${number}`;
 type InlineTextStyle = "underline" | "strikethrough" | "superscript" | "subscript";
-type InlineLinkStyle = { url: string; size: number; color: string };
+type InlineLinkStyle = { url: string; attributes: string };
+type UploadedArticleFont = { id: string; name: string; url: string };
+type InlineTextAppearance = { attributes: string };
 
 const inlineTextStyles: {
   value: InlineTextStyle;
@@ -39,23 +51,196 @@ const inlineTextStyles: {
   { value: "subscript", label: "Subscript", buttonText: "x₂" },
 ];
 
+interface TextStyleDirectiveRange {
+  start: number;
+  end: number;
+  contentStart: number;
+  contentEnd: number;
+  attributes: string;
+}
+
+function findTextStyleDirectiveRange(
+  value: string,
+  selectionStart: number,
+  selectionEnd: number,
+): TextStyleDirectiveRange | null {
+  const start = value.lastIndexOf(":text[", selectionStart);
+  if (start < 0) return null;
+
+  const contentStart = start + ":text[".length;
+  let depth = 1;
+  let escaped = false;
+  let contentEnd = -1;
+
+  for (let index = contentStart; index < value.length; index += 1) {
+    const character = value[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (character === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (character === "[") depth += 1;
+    if (character === "]") {
+      depth -= 1;
+      if (depth === 0) {
+        contentEnd = index;
+        break;
+      }
+    }
+  }
+
+  if (
+    contentEnd < 0 ||
+    selectionStart < contentStart ||
+    selectionEnd > contentEnd ||
+    value[contentEnd + 1] !== "{"
+  ) {
+    return null;
+  }
+
+  const attributesEnd = value.indexOf("}", contentEnd + 2);
+  if (attributesEnd < 0) return null;
+
+  return {
+    start,
+    end: attributesEnd + 1,
+    contentStart,
+    contentEnd,
+    attributes: value.slice(contentEnd + 2, attributesEnd),
+  };
+}
+
 function InlineTextStyleControls({
   onApply,
   onApplyLink,
+  onApplyAppearance,
   message,
+  selectedText,
+  uploadedFonts,
+  onUploadFont,
+  uploadingFont,
+  allowLink = true,
 }: {
   onApply: (style: InlineTextStyle) => void;
   onApplyLink: (link: InlineLinkStyle) => void;
+  onApplyAppearance: (appearance: InlineTextAppearance) => void;
   message?: string;
+  selectedText: string;
+  uploadedFonts: UploadedArticleFont[];
+  onUploadFont: (file: File, name: string) => Promise<UploadedArticleFont>;
+  uploadingFont: boolean;
+  allowLink?: boolean;
 }) {
   const [linkEditorOpen, setLinkEditorOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
-  const [linkSize, setLinkSize] = useState(18);
-  const [linkColor, setLinkColor] = useState("#1d4ed8");
+  const [fontFace, setFontFace] = useState("system");
+  const [customFontName, setCustomFontName] = useState("");
+  const [fontName, setFontName] = useState("");
+  const [fontFile, setFontFile] = useState<File | null>(null);
+  const [fontUploadError, setFontUploadError] = useState("");
+  const fontFileInputRef = useRef<HTMLInputElement>(null);
+  const [size, setSize] = useState(18);
+  const [color, setColor] = useState("#1d4ed8");
+  const [weight, setWeight] = useState(400);
+  const [italic, setItalic] = useState(false);
+  const [backgroundEnabled, setBackgroundEnabled] = useState(false);
+  const [backgroundColor, setBackgroundColor] = useState("#dbeafe");
+  const [boxShape, setBoxShape] = useState<"rounded" | "square" | "pill">("rounded");
+  const [boxSize, setBoxSize] = useState<"small" | "medium" | "large">("small");
+
+  const selectedUploadedFont = uploadedFonts.find(
+    (font) => fontFace === `uploaded:${font.id}`,
+  );
+  const customFontValue =
+    fontFace === "custom" ? createCustomFontValue(customFontName) : null;
+  const previewFontValue =
+    fontFace === "custom" ? customFontValue ?? "system" : fontFace;
+  const previewStyle = {
+    fontFamily: getArticleFontStack(previewFontValue) ?? undefined,
+    fontSize: `${size}px`,
+    fontWeight: weight,
+    fontStyle: italic ? "italic" : "normal",
+    color,
+    fontSynthesis: "weight style",
+    ...(backgroundEnabled
+      ? {
+          backgroundColor,
+          borderRadius:
+            boxShape === "pill" ? "999px" : boxShape === "rounded" ? "0.55rem" : "0",
+          padding:
+            boxSize === "large"
+              ? "0.3em 0.65em"
+              : boxSize === "medium"
+                ? "0.2em 0.5em"
+                : "0.12em 0.38em",
+        }
+      : {}),
+  };
+
+  function getStyleAttributes(): string | null {
+    let fontValue = fontFace;
+    if (fontFace === "custom") {
+      if (!customFontValue) {
+        setFontUploadError("Enter a valid installed font name.");
+        return null;
+      }
+      fontValue = customFontValue;
+    } else if (fontFace.startsWith("uploaded:")) {
+      if (!selectedUploadedFont) {
+        setFontUploadError("The selected uploaded font is no longer available.");
+        return null;
+      }
+    } else if (fontFace === "upload") {
+      setFontUploadError("Upload a font file or select another font face.");
+      return null;
+    }
+
+    if (!Number.isInteger(size) || size < 8 || size > 72) {
+      setFontUploadError("Choose a font size between 8 and 72 pixels.");
+      return null;
+    }
+
+    const fontAttributes = selectedUploadedFont
+      ? ` fontUrl="${selectedUploadedFont.url}" fontName="${encodeURIComponent(selectedUploadedFont.name)}"`
+      : "";
+    const backgroundAttributes = backgroundEnabled
+      ? ` background="${backgroundColor}" shape="${boxShape}" boxSize="${boxSize}"`
+      : "";
+    setFontUploadError("");
+    return `font="${fontValue}"${fontAttributes} size="${size}" color="${color}" weight="${weight}" italic="${italic}"${backgroundAttributes}`;
+  }
+
+  async function uploadFont() {
+    if (!fontFile || !fontName.trim()) {
+      setFontUploadError("Enter a font name and choose a font file.");
+      return;
+    }
+
+    setFontUploadError("");
+    try {
+      const uploadedFont = await onUploadFont(fontFile, fontName.trim());
+      setFontFace(`uploaded:${uploadedFont.id}`);
+      setFontFile(null);
+      setFontName("");
+      if (fontFileInputRef.current) fontFileInputRef.current.value = "";
+    } catch (cause) {
+      setFontUploadError(
+        cause instanceof Error ? cause.message : "The font could not be uploaded.",
+      );
+    }
+  }
 
   return (
     <div className="structured-inline-formatting">
-      <div role="group" aria-label="Inline text formatting">
+      {selectedUploadedFont && (
+        <style>
+          {`@font-face{font-family:"article-font-${selectedUploadedFont.id}";src:url("${selectedUploadedFont.url}");font-weight:400;font-display:swap;}`}
+        </style>
+      )}
+      <div className="structured-inline-formatting-actions" role="group" aria-label="Inline text formatting">
         {inlineTextStyles.map((style) => (
           <button
             key={style.value}
@@ -68,17 +253,173 @@ function InlineTextStyleControls({
             {style.buttonText}
           </button>
         ))}
-        <button
-          type="button"
-          aria-label="Create link for selected text"
-          title="Create link"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => setLinkEditorOpen((open) => !open)}
-        >
-          Link
+        {allowLink && (
+          <button
+            type="button"
+            aria-label="Create link for selected text"
+            title="Create link"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setLinkEditorOpen((open) => !open)}
+          >
+            Link
+          </button>
+        )}
+      </div>
+      <div className="structured-text-style-fields">
+        <label>
+          Font face
+          <select
+            value={fontFace}
+            onChange={(event) => {
+              setFontFace(event.target.value);
+              setFontUploadError("");
+            }}
+          >
+            {ARTICLE_FONT_FAMILIES.map((font) => (
+              <option key={font.value} value={font.value}>
+                {font.label}
+              </option>
+            ))}
+            {uploadedFonts.map((font) => (
+              <option key={font.id} value={`uploaded:${font.id}`}>
+                {font.name} (uploaded)
+              </option>
+            ))}
+            <option value="custom">Installed font…</option>
+            <option value="upload">Upload a font…</option>
+          </select>
+        </label>
+        {fontFace === "custom" && (
+          <label>
+            Installed font name
+            <input
+              value={customFontName}
+              maxLength={50}
+              placeholder="Aptos"
+              onChange={(event) => setCustomFontName(event.target.value)}
+            />
+          </label>
+        )}
+        {fontFace === "upload" && (
+          <div className="structured-font-upload">
+            <label>
+              Font name
+              <input
+                value={fontName}
+                maxLength={60}
+                placeholder="My Brand Font"
+                onChange={(event) => setFontName(event.target.value)}
+              />
+            </label>
+            <label>
+              Choose font file
+              <input
+                ref={fontFileInputRef}
+                type="file"
+                accept=".woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf,font/otf"
+                disabled={uploadingFont}
+                onChange={(event) => setFontFile(event.target.files?.[0] ?? null)}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={uploadingFont || !fontName.trim() || !fontFile}
+              onClick={() => void uploadFont()}
+            >
+              {uploadingFont ? "Uploading font…" : "Upload font"}
+            </button>
+            <span className="media-help">WOFF2, WOFF, TTF, or OTF; max 8 MB.</span>
+          </div>
+        )}
+        <label>
+          Size (px)
+          <input
+            type="number"
+            min={8}
+            max={72}
+            value={size}
+            onChange={(event) => setSize(Number(event.target.value))}
+          />
+        </label>
+        <label>
+          Weight
+          <select
+            value={weight}
+            onChange={(event) => setWeight(Number(event.target.value))}
+          >
+            {[100, 200, 300, 400, 500, 600, 700, 800, 900].map((value) => (
+              <option key={value} value={value}>
+                {value === 400 ? "Normal" : value === 700 ? "Bold" : `Weight ${value}`} ({value})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Text color
+          <input type="color" value={color} onChange={(event) => setColor(event.target.value)} />
+        </label>
+        <label className="structured-text-style-toggle">
+          <input
+            type="checkbox"
+            checked={italic}
+            onChange={(event) => setItalic(event.target.checked)}
+          />
+          Italic
+        </label>
+        <label className="structured-text-style-toggle">
+          <input
+            type="checkbox"
+            checked={backgroundEnabled}
+            onChange={(event) => setBackgroundEnabled(event.target.checked)}
+          />
+          Background box
+        </label>
+        {backgroundEnabled && (
+          <>
+            <label>
+              Background color
+              <input
+                type="color"
+                value={backgroundColor}
+                onChange={(event) => setBackgroundColor(event.target.value)}
+              />
+            </label>
+            <label>
+              Box shape
+              <select
+                value={boxShape}
+                onChange={(event) =>
+                  setBoxShape(event.target.value as "rounded" | "square" | "pill")
+                }
+              >
+                <option value="rounded">Rounded</option>
+                <option value="square">Square</option>
+                <option value="pill">Pill</option>
+              </select>
+            </label>
+            <label>
+              Box size
+              <select
+                value={boxSize}
+                onChange={(event) =>
+                  setBoxSize(event.target.value as "small" | "medium" | "large")
+                }
+              >
+                <option value="small">Small</option>
+                <option value="medium">Medium</option>
+                <option value="large">Large</option>
+              </select>
+            </label>
+          </>
+        )}
+        <button type="button" onClick={() => {
+          const attributes = getStyleAttributes();
+          if (attributes) onApplyAppearance({ attributes });
+        }}>
+          Apply style to selection
         </button>
       </div>
-      {linkEditorOpen && (
+      {allowLink && linkEditorOpen && (
         <div className="structured-inline-link-editor">
           <label>
             Link destination
@@ -89,40 +430,43 @@ function InlineTextStyleControls({
               onChange={(event) => setLinkUrl(event.target.value)}
             />
           </label>
-          <label>
-            Link text size (px)
-            <input
-              type="number"
-              min={8}
-              max={72}
-              value={linkSize}
-              onChange={(event) => setLinkSize(Number(event.target.value))}
-            />
-          </label>
-          <label>
-            Link text color
-            <input
-              type="color"
-              value={linkColor}
-              onChange={(event) => setLinkColor(event.target.value)}
-            />
-          </label>
           <button
             type="button"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onApplyLink({ url: linkUrl, size: linkSize, color: linkColor })}
+            onClick={() => {
+              const attributes = getStyleAttributes();
+              if (attributes) onApplyLink({ url: linkUrl, attributes });
+            }}
           >
-            Apply link
+            Add link with current style
           </button>
         </div>
       )}
-      {message ? (
+      <div className="text-style-preview" aria-live="polite">
+        <div className="text-style-preview-heading">
+          <div>
+            <strong>Live style preview</strong>
+            <span>Select text and adjust these options before applying.</span>
+          </div>
+          <span className="text-style-preview-size">{size}px</span>
+        </div>
+        <div className="text-style-preview-swatch">
+          <span style={previewStyle}>
+            {selectedText || "Your selected phrase will preview here."}
+          </span>
+        </div>
+      </div>
+      {fontUploadError ? (
+        <span className="structured-inline-formatting-message" role="alert">
+          {fontUploadError}
+        </span>
+      ) : message ? (
         <span className="structured-inline-formatting-message" role="status">
           {message}
         </span>
       ) : (
         <span className="structured-inline-formatting-help">
-          Select text, then choose a style.
+          Select text, then apply a style or create a link.
         </span>
       )}
     </div>
@@ -143,7 +487,9 @@ function isGroupChild(block: ArticleBlock): block is GroupChildBlock {
     block.type === "heading" ||
     block.type === "paragraph" ||
     block.type === "list" ||
-    block.type === "quote"
+    block.type === "quote" ||
+    block.type === "image" ||
+    block.type === "video"
   );
 }
 
@@ -153,6 +499,8 @@ function createGroupChildBlock(
 ): GroupChildBlock {
   if (type === "heading") return { id, type, level: 2, text: "" };
   if (type === "list") return { id, type, ordered: false, items: [""] };
+  if (type === "image") return { id, type, alt: "", url: "", title: "" };
+  if (type === "video") return { id, type, url: "", title: "" };
   return { id, type, text: "" };
 }
 
@@ -280,7 +628,7 @@ function parseMarkdownBlocks(source: string): ArticleBlock[] {
       continue;
     }
 
-    const link = line.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+    const link = line.match(/^\[(.+)\]\(([^)]+)\)$/);
     if (link) {
       blocks.push({ type: "link", text: link[1], url: link[2] });
       index += 1;
@@ -351,7 +699,10 @@ function serializeBlock(block: ArticleBlock): string {
     return escapeParagraphStart(block.text.trim());
   }
   if (block.type === "link") {
-    const text = block.text.trim().replace(/[\[\]]/g, "\\$&");
+    const rawText = block.text.trim();
+    const text = rawText.includes(":text[")
+      ? rawText
+      : rawText.replace(/[\[\]]/g, "\\$&");
     const url = block.url.trim().replace(/\s/g, "%20").replace(/[()]/g, (char) =>
       char === "(" ? "%28" : "%29",
     );
@@ -431,8 +782,23 @@ function getBlockText(block: ArticleBlock): string {
   return block.source;
 }
 
+function findImageBlock(blocks: ArticleBlock[], id: string): ImageBlock | null {
+  for (const block of blocks) {
+    if (block.type === "image" && block.id === id) return block;
+    if (block.type === "group") {
+      const child = block.children.find(
+        (current) => current.id === id && current.type === "image",
+      );
+      if (child?.type === "image") return child;
+    }
+  }
+  return null;
+}
+
 function getGroupChildText(block: GroupChildBlock): string {
   if (block.type === "list") return block.items.join("\n");
+  if (block.type === "image") return block.alt;
+  if (block.type === "video") return block.url;
   return block.text;
 }
 
@@ -451,9 +817,17 @@ function semanticLabel(block: ArticleBlock): string {
 export function StructuredArticleEditor({
   body,
   onBodyChange,
+  format,
+  uploadedFonts,
+  onUploadFont,
+  uploadingFont,
 }: {
   body: string;
   onBodyChange: (body: string) => void;
+  format: PostFormat;
+  uploadedFonts: UploadedArticleFont[];
+  onUploadFont: (file: File, name: string) => Promise<UploadedArticleFont>;
+  uploadingFont: boolean;
 }) {
   const [blocks, setBlocks] = useState(() => parseMarkdownBlocks(body));
   const [insertPosition, setInsertPosition] = useState<InsertPosition>("end");
@@ -464,6 +838,7 @@ export function StructuredArticleEditor({
   >({});
   const [imageUploadErrors, setImageUploadErrors] = useState<Record<string, string>>({});
   const [textStyleErrors, setTextStyleErrors] = useState<Record<string, string>>({});
+  const [selectedTextByBlock, setSelectedTextByBlock] = useState<Record<string, string>>({});
   const lastEmittedBody = useRef(body);
   const blocksRef = useRef(blocks);
   const blockListRef = useRef<HTMLOListElement>(null);
@@ -524,10 +899,29 @@ export function StructuredArticleEditor({
     const nextChild = createGroupChildBlock(type, currentChild.id);
     if (nextChild.type === "list") {
       nextChild.items = currentText.split(/\r?\n/);
-    } else {
+    } else if (
+      nextChild.type === "heading" ||
+      nextChild.type === "paragraph" ||
+      nextChild.type === "quote"
+    ) {
       nextChild.text = currentText;
+    } else if (nextChild.type === "image") {
+      nextChild.alt = currentText;
+    } else if (nextChild.type === "video") {
+      nextChild.url = currentText;
     }
     updateGroupChild(index, childIndex, nextChild);
+  }
+
+  function rememberBlockSelection(
+    blockId: string,
+    value: string,
+    textarea: HTMLTextAreaElement,
+  ) {
+    setSelectedTextByBlock((current) => ({
+      ...current,
+      [blockId]: value.slice(textarea.selectionStart, textarea.selectionEnd),
+    }));
   }
 
   function addGroupChild(index: number, type: GroupChildBlock["type"]) {
@@ -560,7 +954,9 @@ export function StructuredArticleEditor({
 
   function updateInlineText(index: number, value: string) {
     const block = blocks[index];
-    if (block.type === "list") {
+    if (block.type === "link") {
+      updateBlock(index, { ...block, text: value });
+    } else if (block.type === "list") {
       updateBlock(index, { ...block, items: value.split(/\r?\n/) });
     } else if (
       block.type === "heading" ||
@@ -607,17 +1003,10 @@ export function StructuredArticleEditor({
       }));
       return;
     }
-    if (!Number.isInteger(link.size) || link.size < 8 || link.size > 72) {
+    if (!link.attributes) {
       setTextStyleErrors((current) => ({
         ...current,
-        [blockId]: "Choose a link text size between 8 and 72 pixels.",
-      }));
-      return;
-    }
-    if (!/^#[0-9a-fA-F]{6}$/.test(link.color)) {
-      setTextStyleErrors((current) => ({
-        ...current,
-        [blockId]: "Choose a valid link text color.",
+        [blockId]: "Choose valid text styling before creating the link.",
       }));
       return;
     }
@@ -626,7 +1015,7 @@ export function StructuredArticleEditor({
       .replace(/\\/g, "\\\\")
       .replace(/\]/g, "\\]");
     const linkedText =
-      `[:text[${escapedText}]{size="${link.size}" color="${link.color}"}]` +
+      `[:text[${escapedText}]{${link.attributes}}]` +
       `(${destination})`;
     const nextValue =
       value.slice(0, selectionStart) + linkedText + value.slice(selectionEnd);
@@ -640,6 +1029,73 @@ export function StructuredArticleEditor({
     requestAnimationFrame(() => {
       textarea.focus();
       const contentStart = selectionStart + "[:text[".length;
+      textarea.setSelectionRange(contentStart, contentStart + escapedText.length);
+    });
+  }
+
+  function applyInlineAppearance(
+    blockId: string,
+    value: string,
+    appearance: InlineTextAppearance,
+    onValueChange: (value: string) => void,
+  ) {
+    const textarea = textAreaRefs.current.get(blockId);
+    if (!textarea || textarea.selectionStart === textarea.selectionEnd) {
+      setTextStyleErrors((current) => ({
+        ...current,
+        [blockId]: "Select some text before applying a style.",
+      }));
+      return;
+    }
+
+    const { selectionStart, selectionEnd } = textarea;
+    const selectedText = value.slice(selectionStart, selectionEnd);
+    if (/\r?\n/.test(selectedText)) {
+      setTextStyleErrors((current) => ({
+        ...current,
+        [blockId]: "Apply styles to text on one line at a time.",
+      }));
+      return;
+    }
+
+    const escapedText = selectedText
+      .replace(/\\/g, "\\\\")
+      .replace(/\]/g, "\\]");
+    const styledText = `:text[${escapedText}]{${appearance.attributes}}`;
+    const existingDirective = findTextStyleDirectiveRange(
+      value,
+      selectionStart,
+      selectionEnd,
+    );
+    let replaceStart = selectionStart;
+    let replaceEnd = selectionEnd;
+    let replacement = styledText;
+    let styledStart = selectionStart;
+
+    if (existingDirective) {
+      const before = value.slice(existingDirective.contentStart, selectionStart);
+      const after = value.slice(selectionEnd, existingDirective.contentEnd);
+      const preservedBefore = before
+        ? `:text[${before}]{${existingDirective.attributes}}`
+        : "";
+      const preservedAfter = after
+        ? `:text[${after}]{${existingDirective.attributes}}`
+        : "";
+      replaceStart = existingDirective.start;
+      replaceEnd = existingDirective.end;
+      replacement = `${preservedBefore}${styledText}${preservedAfter}`;
+      styledStart = replaceStart + preservedBefore.length;
+    }
+    onValueChange(value.slice(0, replaceStart) + replacement + value.slice(replaceEnd));
+    setTextStyleErrors((current) => {
+      const next = { ...current };
+      delete next[blockId];
+      return next;
+    });
+
+    requestAnimationFrame(() => {
+      textarea.focus();
+      const contentStart = styledStart + ":text[".length;
       textarea.setSelectionRange(contentStart, contentStart + escapedText.length);
     });
   }
@@ -701,10 +1157,41 @@ export function StructuredArticleEditor({
           ...child,
           items: value.split(/\r?\n/),
         });
-      } else {
+      } else if (
+        child.type === "heading" ||
+        child.type === "paragraph" ||
+        child.type === "quote"
+      ) {
         updateGroupChild(index, childIndex, { ...child, text: value });
       }
     });
+  }
+
+  function applyGroupChildAppearance(
+    index: number,
+    childIndex: number,
+    child: GroupChildBlock,
+    appearance: InlineTextAppearance,
+  ) {
+    applyInlineAppearance(
+      child.id,
+      getGroupChildText(child),
+      appearance,
+      (value) => {
+        if (child.type === "list") {
+          updateGroupChild(index, childIndex, {
+            ...child,
+            items: value.split(/\r?\n/),
+          });
+        } else if (
+          child.type === "heading" ||
+          child.type === "paragraph" ||
+          child.type === "quote"
+        ) {
+          updateGroupChild(index, childIndex, { ...child, text: value });
+        }
+      },
+    );
   }
 
   function applyGroupChildLink(
@@ -719,7 +1206,11 @@ export function StructuredArticleEditor({
           ...child,
           items: value.split(/\r?\n/),
         });
-      } else {
+      } else if (
+        child.type === "heading" ||
+        child.type === "paragraph" ||
+        child.type === "quote"
+      ) {
         updateGroupChild(index, childIndex, { ...child, text: value });
       }
     });
@@ -784,12 +1275,12 @@ export function StructuredArticleEditor({
 
   async function uploadImageBlock(blockId: string) {
     const file = selectedImageFiles[blockId];
-    const block = blocksRef.current.find((current) => current.id === blockId);
+    const block = findImageBlock(blocksRef.current, blockId);
     if (!file) {
       setImageUploadError(blockId, "Choose an image file to upload.");
       return;
     }
-    if (!block || block.type !== "image") {
+    if (!block) {
       setImageUploadError(blockId, "This image block is no longer available.");
       return;
     }
@@ -803,22 +1294,36 @@ export function StructuredArticleEditor({
     try {
       const uploaded = await uploadArticleImage(file);
       const latestBlocks = blocksRef.current;
-      const index = latestBlocks.findIndex((current) => current.id === blockId);
-      const currentBlock = latestBlocks[index];
-      if (!currentBlock || currentBlock.type !== "image") {
+      const currentBlock = findImageBlock(latestBlocks, blockId);
+      if (!currentBlock) {
         throw new Error("The image block changed before the upload finished.");
       }
 
-      const nextBlocks = latestBlocks.map((current, position) =>
-        position === index
+      const nextBlocks = latestBlocks.map((current) =>
+        current.type === "image" && current.id === blockId
           ? {
-              ...currentBlock,
+              ...current,
               url: uploaded.url,
               title:
-                currentBlock.title ||
+                current.title ||
                 `dimensions=${uploaded.width}x${uploaded.height}`,
             }
-          : current,
+          : current.type === "group"
+            ? {
+                ...current,
+                children: current.children.map((child) =>
+                  child.type === "image" && child.id === blockId
+                    ? {
+                        ...child,
+                        url: uploaded.url,
+                        title:
+                          child.title ||
+                          `dimensions=${uploaded.width}x${uploaded.height}`,
+                      }
+                    : child,
+                ),
+              }
+            : current,
       );
       commit(nextBlocks);
       setSelectedImageFiles((current) => {
@@ -989,7 +1494,11 @@ export function StructuredArticleEditor({
                     <button
                       type="button"
                       aria-label={`Remove block ${index + 1}`}
-                      disabled={uploadingImageId === block.id}
+                      disabled={
+                        uploadingImageId === block.id ||
+                        (block.type === "group" &&
+                          block.children.some((child) => child.id === uploadingImageId))
+                      }
                       onClick={() => commit(blocks.filter((_, position) => position !== index))}
                     >
                       Remove
@@ -1015,6 +1524,7 @@ export function StructuredArticleEditor({
                             Element
                             <select
                               value={child.type}
+                              disabled={uploadingImageId === child.id}
                               onChange={(event) =>
                                 changeGroupChildType(
                                   index,
@@ -1027,6 +1537,8 @@ export function StructuredArticleEditor({
                               <option value="paragraph">Paragraph</option>
                               <option value="list">List</option>
                               <option value="quote">Quote</option>
+                              <option value="image">Image</option>
+                              <option value="video">Video embed</option>
                             </select>
                           </label>
                           {child.type === "heading" && (
@@ -1086,6 +1598,7 @@ export function StructuredArticleEditor({
                             <button
                               type="button"
                               aria-label={`Remove part ${childIndex + 1}`}
+                              disabled={uploadingImageId === child.id}
                               onClick={() => removeGroupChild(index, childIndex)}
                             >
                               Remove
@@ -1101,7 +1614,19 @@ export function StructuredArticleEditor({
                               onApplyLink={(link) =>
                                 applyGroupChildLink(index, childIndex, child, link)
                               }
+                              onApplyAppearance={(appearance) =>
+                                applyGroupChildAppearance(
+                                  index,
+                                  childIndex,
+                                  child,
+                                  appearance,
+                                )
+                              }
                               message={textStyleErrors[child.id]}
+                              selectedText={selectedTextByBlock[child.id] ?? ""}
+                              uploadedFonts={uploadedFonts}
+                              onUploadFont={onUploadFont}
+                              uploadingFont={uploadingFont}
                             />
                             <textarea
                               ref={(element) => {
@@ -1112,6 +1637,13 @@ export function StructuredArticleEditor({
                               rows={2}
                               placeholder="Write a heading…"
                               value={child.text}
+                              onSelect={(event) =>
+                                rememberBlockSelection(
+                                  child.id,
+                                  child.text,
+                                  event.currentTarget,
+                                )
+                              }
                               onChange={(event) =>
                                 updateGroupChild(index, childIndex, {
                                   ...child,
@@ -1130,7 +1662,19 @@ export function StructuredArticleEditor({
                               onApplyLink={(link) =>
                                 applyGroupChildLink(index, childIndex, child, link)
                               }
+                              onApplyAppearance={(appearance) =>
+                                applyGroupChildAppearance(
+                                  index,
+                                  childIndex,
+                                  child,
+                                  appearance,
+                                )
+                              }
                               message={textStyleErrors[child.id]}
+                              selectedText={selectedTextByBlock[child.id] ?? ""}
+                              uploadedFonts={uploadedFonts}
+                              onUploadFont={onUploadFont}
+                              uploadingFont={uploadingFont}
                             />
                             <textarea
                               ref={(element) => {
@@ -1141,6 +1685,13 @@ export function StructuredArticleEditor({
                               rows={4}
                               placeholder="Write a paragraph…"
                               value={child.text}
+                              onSelect={(event) =>
+                                rememberBlockSelection(
+                                  child.id,
+                                  child.text,
+                                  event.currentTarget,
+                                )
+                              }
                               onChange={(event) =>
                                 updateGroupChild(index, childIndex, {
                                   ...child,
@@ -1159,7 +1710,19 @@ export function StructuredArticleEditor({
                               onApplyLink={(link) =>
                                 applyGroupChildLink(index, childIndex, child, link)
                               }
+                              onApplyAppearance={(appearance) =>
+                                applyGroupChildAppearance(
+                                  index,
+                                  childIndex,
+                                  child,
+                                  appearance,
+                                )
+                              }
                               message={textStyleErrors[child.id]}
+                              selectedText={selectedTextByBlock[child.id] ?? ""}
+                              uploadedFonts={uploadedFonts}
+                              onUploadFont={onUploadFont}
+                              uploadingFont={uploadingFont}
                             />
                             <textarea
                               ref={(element) => {
@@ -1170,6 +1733,13 @@ export function StructuredArticleEditor({
                               rows={Math.max(3, child.items.length)}
                               placeholder="Write one list item per line…"
                               value={child.items.join("\n")}
+                              onSelect={(event) =>
+                                rememberBlockSelection(
+                                  child.id,
+                                  child.items.join("\n"),
+                                  event.currentTarget,
+                                )
+                              }
                               onChange={(event) =>
                                 updateGroupChild(index, childIndex, {
                                   ...child,
@@ -1188,7 +1758,19 @@ export function StructuredArticleEditor({
                               onApplyLink={(link) =>
                                 applyGroupChildLink(index, childIndex, child, link)
                               }
+                              onApplyAppearance={(appearance) =>
+                                applyGroupChildAppearance(
+                                  index,
+                                  childIndex,
+                                  child,
+                                  appearance,
+                                )
+                              }
                               message={textStyleErrors[child.id]}
+                              selectedText={selectedTextByBlock[child.id] ?? ""}
+                              uploadedFonts={uploadedFonts}
+                              onUploadFont={onUploadFont}
+                              uploadingFont={uploadingFont}
                             />
                             <textarea
                               ref={(element) => {
@@ -1199,6 +1781,13 @@ export function StructuredArticleEditor({
                               rows={3}
                               placeholder="Write a quotation…"
                               value={child.text}
+                              onSelect={(event) =>
+                                rememberBlockSelection(
+                                  child.id,
+                                  child.text,
+                                  event.currentTarget,
+                                )
+                              }
                               onChange={(event) =>
                                 updateGroupChild(index, childIndex, {
                                   ...child,
@@ -1207,6 +1796,148 @@ export function StructuredArticleEditor({
                               }
                             />
                           </>
+                        )}
+                        {child.type === "image" && (
+                          <div className="structured-image-fields">
+                            <div className="structured-link-fields">
+                              <input
+                                aria-label={`Part ${childIndex + 1} image URL`}
+                                placeholder="/blog-media/image.jpg"
+                                value={child.url}
+                                onChange={(event) =>
+                                  updateGroupChild(index, childIndex, {
+                                    ...child,
+                                    url: event.target.value,
+                                  })
+                                }
+                              />
+                              <input
+                                aria-label={`Part ${childIndex + 1} image alt text`}
+                                placeholder="Describe the image for screen readers"
+                                value={child.alt}
+                                onChange={(event) =>
+                                  updateGroupChild(index, childIndex, {
+                                    ...child,
+                                    alt: event.target.value,
+                                  })
+                                }
+                              />
+                              <input
+                                aria-label={`Part ${childIndex + 1} image caption`}
+                                placeholder="Optional caption or dimensions=1200x630"
+                                value={child.title}
+                                onChange={(event) =>
+                                  updateGroupChild(index, childIndex, {
+                                    ...child,
+                                    title: event.target.value,
+                                  })
+                                }
+                              />
+                            </div>
+                            <label className="structured-image-upload">
+                              Upload image
+                              <input
+                                ref={(input) => {
+                                  if (input) imageFileInputsRef.current.set(child.id, input);
+                                  else imageFileInputsRef.current.delete(child.id);
+                                }}
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,image/gif"
+                                disabled={uploadingImageId !== null}
+                                aria-label={`Choose image file for part ${childIndex + 1}`}
+                                onChange={(event) => {
+                                  const file = event.target.files?.[0];
+                                  if (!file) return;
+                                  setSelectedImageFiles((current) => ({
+                                    ...current,
+                                    [child.id]: file,
+                                  }));
+                                  setImageUploadError(child.id, null);
+                                }}
+                              />
+                            </label>
+                            {selectedImageFiles[child.id] && (
+                              <span className="media-help">
+                                Selected: {selectedImageFiles[child.id]?.name}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              className="kb-chip"
+                              aria-label={`Upload image for part ${childIndex + 1}`}
+                              disabled={
+                                uploadingImageId !== null ||
+                                !selectedImageFiles[child.id] ||
+                                !child.alt.trim()
+                              }
+                              onClick={() => void uploadImageBlock(child.id)}
+                            >
+                              {uploadingImageId === child.id
+                                ? "Uploading…"
+                                : "Upload & insert image"}
+                            </button>
+                            <span className="media-help">
+                              JPEG, PNG, WebP, or GIF; max 8 MB.
+                            </span>
+                            {imageUploadErrors[child.id] && (
+                              <p className="structured-image-error" role="alert">
+                                {imageUploadErrors[child.id]}
+                              </p>
+                            )}
+                            {child.url && (
+                              <figure className="structured-media-preview">
+                                <img src={child.url} alt={child.alt} />
+                                {child.title && !child.title.startsWith("dimensions=") && (
+                                  <figcaption>{child.title}</figcaption>
+                                )}
+                              </figure>
+                            )}
+                          </div>
+                        )}
+                        {child.type === "video" && (
+                          <div className="structured-link-fields">
+                            <input
+                              type="url"
+                              aria-label={`Part ${childIndex + 1} video URL`}
+                              placeholder="https://youtu.be/… or https://vimeo.com/…"
+                              value={child.url}
+                              onChange={(event) =>
+                                updateGroupChild(index, childIndex, {
+                                  ...child,
+                                  url: event.target.value,
+                                })
+                              }
+                            />
+                            <input
+                              aria-label={`Part ${childIndex + 1} video title`}
+                              maxLength={160}
+                              placeholder="Video title (optional)"
+                              value={child.title}
+                              onChange={(event) =>
+                                updateGroupChild(index, childIndex, {
+                                  ...child,
+                                  title: event.target.value,
+                                })
+                              }
+                            />
+                            {child.url.trim() && !getVideoEmbedUrl(child.url) && (
+                              <p className="structured-image-error" role="alert">
+                                Enter a valid YouTube or Vimeo URL.
+                              </p>
+                            )}
+                            {getVideoEmbedUrl(child.url) && (
+                              <div className="structured-video-preview">
+                                <iframe
+                                  src={getVideoEmbedUrl(child.url) ?? undefined}
+                                  title={child.title || `Video embed in part ${childIndex + 1}`}
+                                  loading="lazy"
+                                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                                  allowFullScreen
+                                  referrerPolicy="strict-origin-when-cross-origin"
+                                />
+                              </div>
+                            )}
+                          </div>
                         )}
                       </div>
                     ))}
@@ -1224,6 +1955,8 @@ export function StructuredArticleEditor({
                         <option value="paragraph">Paragraph</option>
                         <option value="list">List</option>
                         <option value="quote">Quote</option>
+                        <option value="image">Image</option>
+                        <option value="video">Video embed</option>
                       </select>
                     </label>
                   </div>
@@ -1242,7 +1975,19 @@ export function StructuredArticleEditor({
                           updateInlineText(index, value),
                         )
                       }
+                      onApplyAppearance={(appearance) =>
+                        applyInlineAppearance(
+                          block.id,
+                          block.text,
+                          appearance,
+                          (value) => updateInlineText(index, value),
+                        )
+                      }
                       message={textStyleErrors[block.id]}
+                      selectedText={selectedTextByBlock[block.id] ?? ""}
+                      uploadedFonts={uploadedFonts}
+                      onUploadFont={onUploadFont}
+                      uploadingFont={uploadingFont}
                     />
                     <textarea
                       ref={(element) => {
@@ -1253,6 +1998,9 @@ export function StructuredArticleEditor({
                       rows={2}
                       placeholder={`Write the H${block.level} heading here…`}
                       value={block.text}
+                      onSelect={(event) =>
+                        rememberBlockSelection(block.id, block.text, event.currentTarget)
+                      }
                       onChange={(event) =>
                         updateBlock(index, { ...block, text: event.target.value })
                       }
@@ -1272,7 +2020,19 @@ export function StructuredArticleEditor({
                           updateInlineText(index, value),
                         )
                       }
+                      onApplyAppearance={(appearance) =>
+                        applyInlineAppearance(
+                          block.id,
+                          block.text,
+                          appearance,
+                          (value) => updateInlineText(index, value),
+                        )
+                      }
                       message={textStyleErrors[block.id]}
+                      selectedText={selectedTextByBlock[block.id] ?? ""}
+                      uploadedFonts={uploadedFonts}
+                      onUploadFont={onUploadFont}
+                      uploadingFont={uploadingFont}
                     />
                     <textarea
                       ref={(element) => {
@@ -1283,6 +2043,9 @@ export function StructuredArticleEditor({
                       rows={4}
                       placeholder="Write one focused paragraph (about 2–4 sentences)…"
                       value={block.text}
+                      onSelect={(event) =>
+                        rememberBlockSelection(block.id, block.text, event.currentTarget)
+                      }
                       onChange={(event) =>
                         updateBlock(index, { ...block, text: event.target.value })
                       }
@@ -1291,12 +2054,46 @@ export function StructuredArticleEditor({
                 )}
                 {block.type === "link" && (
                   <div className="structured-link-fields">
-                    <input
+                    <InlineTextStyleControls
+                      onApply={(style) =>
+                        applyInlineTextStyle(block.id, block.text, style, (value) =>
+                          updateInlineText(index, value),
+                        )
+                      }
+                      onApplyLink={(link) =>
+                        applyInlineLink(block.id, block.text, link, (value) =>
+                          updateInlineText(index, value),
+                        )
+                      }
+                      onApplyAppearance={(appearance) =>
+                        applyInlineAppearance(
+                          block.id,
+                          block.text,
+                          appearance,
+                          (value) => updateInlineText(index, value),
+                        )
+                      }
+                      message={textStyleErrors[block.id]}
+                      selectedText={selectedTextByBlock[block.id] ?? ""}
+                      uploadedFonts={uploadedFonts}
+                      onUploadFont={onUploadFont}
+                      uploadingFont={uploadingFont}
+                      allowLink={false}
+                    />
+                    <textarea
+                      ref={(element) => {
+                        if (element) textAreaRefs.current.set(block.id, element);
+                        else textAreaRefs.current.delete(block.id);
+                      }}
                       aria-label="Link text"
+                      rows={2}
                       placeholder="Descriptive link text"
                       value={block.text}
+                      onSelect={(event) =>
+                        rememberBlockSelection(block.id, block.text, event.currentTarget)
+                      }
                       onChange={(event) =>
-                        updateBlock(index, { ...block, text: event.target.value })
+                        updateInlineText(index, event.target.value)
                       }
                     />
                     <input
@@ -1325,7 +2122,19 @@ export function StructuredArticleEditor({
                           updateInlineText(index, value),
                         )
                       }
+                      onApplyAppearance={(appearance) =>
+                        applyInlineAppearance(
+                          block.id,
+                          block.items.join("\n"),
+                          appearance,
+                          (value) => updateInlineText(index, value),
+                        )
+                      }
                       message={textStyleErrors[block.id]}
+                      selectedText={selectedTextByBlock[block.id] ?? ""}
+                      uploadedFonts={uploadedFonts}
+                      onUploadFont={onUploadFont}
+                      uploadingFont={uploadingFont}
                     />
                     <textarea
                       ref={(element) => {
@@ -1336,6 +2145,13 @@ export function StructuredArticleEditor({
                       rows={Math.max(3, block.items.length)}
                       placeholder="Write one list item per line…"
                       value={block.items.join("\n")}
+                      onSelect={(event) =>
+                        rememberBlockSelection(
+                          block.id,
+                          block.items.join("\n"),
+                          event.currentTarget,
+                        )
+                      }
                       onChange={(event) =>
                         updateBlock(index, {
                           ...block,
@@ -1358,7 +2174,19 @@ export function StructuredArticleEditor({
                           updateInlineText(index, value),
                         )
                       }
+                      onApplyAppearance={(appearance) =>
+                        applyInlineAppearance(
+                          block.id,
+                          block.text,
+                          appearance,
+                          (value) => updateInlineText(index, value),
+                        )
+                      }
                       message={textStyleErrors[block.id]}
+                      selectedText={selectedTextByBlock[block.id] ?? ""}
+                      uploadedFonts={uploadedFonts}
+                      onUploadFont={onUploadFont}
+                      uploadingFont={uploadingFont}
                     />
                     <textarea
                       ref={(element) => {
@@ -1369,6 +2197,9 @@ export function StructuredArticleEditor({
                       rows={3}
                       placeholder="Write the quotation or pull quote…"
                       value={block.text}
+                      onSelect={(event) =>
+                        rememberBlockSelection(block.id, block.text, event.currentTarget)
+                      }
                       onChange={(event) =>
                         updateBlock(index, { ...block, text: event.target.value })
                       }
@@ -1449,6 +2280,14 @@ export function StructuredArticleEditor({
                         {imageUploadErrors[block.id]}
                       </p>
                     )}
+                    {block.url && (
+                      <figure className="structured-media-preview">
+                        <img src={block.url} alt={block.alt} />
+                        {block.title && !block.title.startsWith("dimensions=") && (
+                          <figcaption>{block.title}</figcaption>
+                        )}
+                      </figure>
+                    )}
                   </div>
                 )}
                 {block.type === "video" && (
@@ -1476,6 +2315,18 @@ export function StructuredArticleEditor({
                         Enter a valid YouTube or Vimeo URL.
                       </p>
                     )}
+                    {getVideoEmbedUrl(block.url) && (
+                      <div className="structured-video-preview">
+                        <iframe
+                          src={getVideoEmbedUrl(block.url) ?? undefined}
+                          title={block.title || `Video embed in block ${index + 1}`}
+                          loading="lazy"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                          allowFullScreen
+                          referrerPolicy="strict-origin-when-cross-origin"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
                 {block.type === "markdown" && (
@@ -1493,6 +2344,11 @@ export function StructuredArticleEditor({
             ))}
           </ol>
         )}
+        <InfographicEditor
+          body={body}
+          format={format}
+          onBodyChange={onBodyChange}
+        />
       </div>
     </details>
   );

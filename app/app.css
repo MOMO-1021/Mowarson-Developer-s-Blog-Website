@@ -1473,28 +1473,6 @@
   font-size: 0.8rem;
 }
 
-.text-style-controls select {
-  min-height: 34px;
-  padding: 6px 9px;
-  border: 1px solid #dfe6ef;
-  border-radius: 8px;
-  background: #fff;
-  color: #0f172a;
-  font: inherit;
-  font-size: 0.8rem;
-}
-
-.text-style-controls input[type="number"] {
-  width: 78px;
-}
-
-.text-style-controls input[type="color"] {
-  width: 48px;
-  height: 34px;
-  padding: 3px;
-  cursor: pointer;
-}
-
 .text-style-preview {
   flex: 1 0 100%;
   min-width: 0;
@@ -2664,10 +2642,6 @@
   gap: 6px;
 }
 
-.text-style-controls.is-hidden {
-  display: none;
-}
-
 .editor-mode-btn {
   padding: 6px 12px;
   border: 1px solid #dfe6ef;
@@ -2838,15 +2812,98 @@
 }
 
 .structured-inline-formatting {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  gap: 10px;
 }
 
-.structured-inline-formatting > div {
+.structured-inline-formatting-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
+}
+
+.structured-text-style-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid #e8edf3;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+
+.structured-text-style-fields > label,
+.structured-font-upload > label {
+  display: grid;
+  gap: 4px;
+  color: #475569;
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.structured-text-style-fields input:not([type="checkbox"]),
+.structured-text-style-fields select,
+.structured-font-upload input:not([type="file"]) {
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid #dfe6ef;
+  border-radius: 7px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+}
+
+.structured-text-style-fields input[type="color"] {
+  width: 48px;
+  padding: 3px;
+}
+
+.structured-text-style-toggle {
+  display: inline-flex !important;
+  min-height: 34px;
+  align-items: center;
+  gap: 5px !important;
+}
+
+.structured-font-upload {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  align-items: end;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.structured-font-upload input[type="file"] {
+  max-width: 100%;
+  min-height: 34px;
+  color: #475569;
+  font: inherit;
+  font-size: 0.74rem;
+}
+
+.structured-font-upload button,
+.structured-text-style-fields > button,
+.structured-inline-link-editor button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.structured-font-upload button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .structured-inline-link-editor {
@@ -2866,7 +2923,7 @@
 }
 
 .structured-inline-link-editor input[type="text"],
-.structured-inline-link-editor input[type="number"] {
+.structured-inline-link-editor input[type="url"] {
   min-height: 34px;
   padding: 6px 8px;
   border: 1px solid #dfe6ef;
@@ -2878,19 +2935,6 @@
 
 .structured-inline-link-editor input[type="text"] {
   width: min(320px, 72vw);
-}
-
-.structured-inline-link-editor input[type="number"] {
-  width: 88px;
-}
-
-.structured-inline-link-editor input[type="color"] {
-  width: 48px;
-  min-height: 34px;
-  padding: 3px;
-  border: 1px solid #dfe6ef;
-  border-radius: 7px;
-  background: #fff;
 }
 
 .structured-inline-formatting button {
@@ -2982,6 +3026,7 @@
 
 .structured-block-card > textarea,
 .structured-content-group-child > textarea,
+.structured-link-fields textarea,
 .structured-link-fields input {
   width: 100%;
   min-height: 42px;
@@ -3003,6 +3048,7 @@
 
 .structured-block-card > textarea:focus,
 .structured-content-group-child > textarea:focus,
+.structured-link-fields textarea:focus,
 .structured-link-fields input:focus {
   border-color: #93b4fb;
   box-shadow: 0 0 0 3px #2563eb14;
@@ -3041,6 +3087,43 @@
   margin: 0;
   color: #b42318;
   font-size: 0.82rem;
+}
+
+.structured-media-preview {
+  display: grid;
+  gap: 6px;
+  max-width: min(100%, 720px);
+  margin: 4px 0 0;
+  padding: 10px;
+  border: 1px solid #e8edf3;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+
+.structured-media-preview img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+}
+
+.structured-media-preview figcaption {
+  color: #64748b;
+  font-size: 0.78rem;
+}
+
+.structured-video-preview {
+  width: min(100%, 720px);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 9px;
+  background: #0f172a;
+}
+
+.structured-video-preview iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 
 .structured-editor-empty {

@@ -60,6 +60,12 @@ const remarkArticleTextStyles: Plugin<[], Root> = () => (tree) => {
         if (["rounded", "square", "pill"].includes(shape)) {
           classNames.push(`shape-${shape}`);
         }
+        if (
+          attributes.boxSize &&
+          ["small", "medium", "large"].includes(attributes.boxSize)
+        ) {
+          classNames.push(`box-size-${attributes.boxSize}`);
+        }
 
         directive.data = {
           ...directive.data,
@@ -371,6 +377,9 @@ export function ArticleMarkdown({ content }: { content: string }) {
             const shapeClass = classes.find((name) =>
               /^shape-(rounded|square|pill)$/.test(name),
             );
+            const boxSizeClass = classes.find((name) =>
+              /^box-size-(small|medium|large)$/.test(name),
+            );
             const weightClass = classes.find((name) => /^weight-[1-9]\d{2}$/.test(name));
             const style: React.CSSProperties = { fontSynthesis: "weight style" };
             const textDecorations = [
@@ -402,7 +411,12 @@ export function ArticleMarkdown({ content }: { content: string }) {
             }
             if (backgroundClass) {
               style.backgroundColor = `#${backgroundClass.slice(11)}`;
-              style.padding = "0.12em 0.38em";
+              style.padding =
+                boxSizeClass?.slice(9) === "large"
+                  ? "0.3em 0.65em"
+                  : boxSizeClass?.slice(9) === "medium"
+                    ? "0.2em 0.5em"
+                    : "0.12em 0.38em";
             }
             if (backgroundClass && shapeClass) {
               const shape = shapeClass.slice(6);

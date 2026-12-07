@@ -46,8 +46,31 @@ function unwrapTextDirectives(source: string): string {
   return result;
 }
 
+function replaceVideoBlocks(markdown: string): string {
+  return markdown.replace(
+    /^ {0,3}```video[^\r\n]*\r?\n([\s\S]*?)^ {0,3}```[ \t]*$/gim,
+    (_block, rawData: string) => {
+      try {
+        const data: unknown = JSON.parse(rawData.trim());
+        if (
+          data &&
+          typeof data === "object" &&
+          !Array.isArray(data) &&
+          "title" in data &&
+          typeof data.title === "string"
+        ) {
+          return data.title;
+        }
+      } catch {
+        return " ";
+      }
+      return " ";
+    },
+  );
+}
+
 export function extractArticleText(markdown: string): string {
-  return unwrapTextDirectives(markdown)
+  return unwrapTextDirectives(replaceVideoBlocks(markdown))
     .replace(/^ {0,3}:::article-content\s*$/gm, " ")
     .replace(/^ {0,3}:::\s*$/gm, " ")
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
