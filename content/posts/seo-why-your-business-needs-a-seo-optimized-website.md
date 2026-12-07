@@ -12,6 +12,7 @@ metaTitle: Why your business needs a SEO Optimized Website?
 metaDescription: >-
   A Blog explaining the importance of having a SEO Optimized website to boost
   Online Visibility to attract Prospective Customers
+featuredImageAlt: Blog image with the blog title on it
 format: guide
 ---
 [Write: A 50–75 word opening that names the reader's problem and the specific outcome this article promises.]
