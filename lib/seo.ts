@@ -1,4 +1,5 @@
 import type { BlogPost } from "@/lib/posts";
+import { extractArticleText } from "@/lib/article-markdown-text";
 import { CATEGORY_META, postCategories } from "@/lib/blog-taxonomy";
 
 const defaultSiteUrl =
@@ -13,6 +14,10 @@ export function getSiteUrl(): string {
 export const siteName = "The Mowarson Developer Journal";
 export const siteDescription =
   "Practical advice on web design and SEO to help businesses get discovered, earn trust, and win clients.";
+
+function articleWordCount(post: BlogPost): number {
+  return extractArticleText(post.body).split(/\s+/).filter(Boolean).length;
+}
 
 const brandOrganization = {
   "@type": "Organization",
@@ -86,6 +91,7 @@ export function createBlogSchema(posts: BlogPost[]) {
       datePublished: post.date,
       dateModified: post.date,
       author: brandSchema(),
+      wordCount: articleWordCount(post),
     })),
   };
 }
@@ -120,6 +126,6 @@ export function createArticleSchema(post: BlogPost) {
     dateModified: post.date,
     articleSection: CATEGORY_META[post.category].label,
     timeRequired: `PT${post.readingTime}M`,
-    wordCount: post.body.split(/\s+/).filter(Boolean).length,
+    wordCount: articleWordCount(post),
   };
 }

@@ -1,3 +1,5 @@
+import { extractArticleText } from "./article-markdown-text";
+
 export const postCategories = [
   "web-design",
   "search-engine-optimization",
@@ -156,7 +158,7 @@ export function extractHeadings(markdown: string): TocHeading[] {
     const match = line.match(/^(#{2,3})\s+(.+)$/);
     if (!match) continue;
     const level = match[1].length as 2 | 3;
-    const text = match[2].replace(/[*_`~]/g, "").trim();
+    const text = extractArticleText(match[2]);
     const id = headingToId(text);
     if (text && id) {
       headings.push({ id, text, level });
