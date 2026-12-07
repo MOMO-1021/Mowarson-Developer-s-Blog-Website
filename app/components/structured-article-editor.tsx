@@ -36,7 +36,14 @@ type ArticleBlock = ArticleBlockData & { id: string };
 type ImageBlock = Extract<ArticleBlockData, { type: "image" }>;
 type BlockType = ArticleBlock["type"];
 type InsertPosition = "start" | "end" | `after:${number}`;
-type InlineTextStyle = "underline" | "strikethrough" | "superscript" | "subscript";
+type InlineTextStyle =
+  | "bold"
+  | "italic"
+  | "underline"
+  | "strikethrough"
+  | "superscript"
+  | "subscript"
+  | "leftBar";
 type InlineLinkStyle = { url: string; attributes: string };
 type UploadedArticleFont = { id: string; name: string; url: string };
 type InlineTextAppearance = { attributes: string };
@@ -46,11 +53,44 @@ const inlineTextStyles: {
   label: string;
   buttonText: string;
 }[] = [
+  { value: "bold", label: "Bold", buttonText: "B" },
+  { value: "italic", label: "Italic", buttonText: "I" },
   { value: "underline", label: "Underline", buttonText: "U" },
   { value: "strikethrough", label: "Strikethrough", buttonText: "S" },
   { value: "superscript", label: "Superscript", buttonText: "x²" },
   { value: "subscript", label: "Subscript", buttonText: "x₂" },
+  {
+    value: "leftBar",
+    label: "Left bar callout format",
+    buttonText: "┃ Left bar",
+  },
 ];
+
+function escapeUnmatchedBrackets(value: string): string {
+  let depth = 0;
+  let escaped = false;
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (character === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (character === "[") depth += 1;
+    if (character === "]") {
+      depth -= 1;
+      if (depth < 0) {
+        return value.replace(/\\/g, "\\\\").replace(/\]/g, "\\]");
+      }
+    }
+  }
+  return depth === 0
+    ? value
+    : value.replace(/\\/g, "\\\\").replace(/\]/g, "\\]");
+}
 
 interface TextStyleDirectiveRange {
   start: number;
@@ -275,6 +315,8 @@ function InlineTextStyleControls({
             (entry: { slug?: unknown }) => entry.slug === slug,
           )
         : undefined;
+      const trimmedDescription = glossaryDescription.trim();
+      const trimmedDefinition = glossaryDefinition.trim();
       if (existingTerm) {
         if (
           typeof existingTerm.term !== "string" ||
@@ -289,16 +331,45 @@ function InlineTextStyleControls({
             "This glossary term is still a draft. Publish it in the Glossary admin tab before linking to it.",
           );
         }
+        if (Boolean(trimmedDescription) !== Boolean(trimmedDefinition)) {
+          throw new Error(
+            "Enter both a short definition and full definition to update this glossary term, or leave both blank to link to the existing definition.",
+          );
+        }
+        if (trimmedDescription && trimmedDefinition) {
+          const updateResponse = await fetch("/api/admin/glossary", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              slug,
+              term,
+              description: trimmedDescription,
+              body: trimmedDefinition,
+              draft: false,
+            }),
+          });
+          const updateResult = await updateResponse.json();
+          if (!updateResponse.ok) {
+            throw new Error(
+              updateResult.error || "The glossary term could not be updated.",
+            );
+          }
+          setGlossaryMessage("Glossary term updated and selected text linked to it.");
+        } else {
+          setGlossaryMessage("Linked the selection to its existing glossary page.");
+        }
         setLinkUrl(`/glossary/${slug}`);
-        setGlossaryMessage("Linked the selection to its existing glossary page.");
+        setGlossaryDescription("");
+        setGlossaryDefinition("");
+        setCreateGlossaryEntry(false);
         onApplyLink({ url: `/glossary/${slug}`, attributes });
         return;
       }
 
-      if (!glossaryDescription.trim()) {
+      if (!trimmedDescription) {
         throw new Error("Add a short definition before creating this glossary page.");
       }
-      if (!glossaryDefinition.trim()) {
+      if (!trimmedDefinition) {
         throw new Error("Add the full definition before creating this glossary page.");
       }
 
@@ -308,8 +379,8 @@ function InlineTextStyleControls({
         body: JSON.stringify({
           slug,
           term,
-          description: glossaryDescription,
-          body: glossaryDefinition,
+          description: trimmedDescription,
+          body: trimmedDefinition,
           draft: false,
         }),
       });
@@ -322,6 +393,7 @@ function InlineTextStyleControls({
       setGlossaryMessage("Glossary page created and selected text linked to it.");
       setGlossaryDescription("");
       setGlossaryDefinition("");
+      setCreateGlossaryEntry(false);
       onApplyLink({ url: `/glossary/${slug}`, attributes });
     } catch (cause) {
       setGlossaryError(
@@ -381,6 +453,7 @@ function InlineTextStyleControls({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               setLinkEditorOpen((open) => !open);
+              setCreateGlossaryEntry(false);
               setGlossaryError("");
               setGlossaryMessage("");
             }}
@@ -555,13 +628,18 @@ function InlineTextStyleControls({
                 setGlossaryMessage("");
               }}
             />
-            Create or link a glossary page for this selection
+            Glossary term
           </label>
           {createGlossaryEntry ? (
             <div className="structured-glossary-fields">
               <p>
                 Selected term: <strong>{selectedText || "Select a phrase in the text first."}</strong>
               </p>
+              {selectedText.trim() && createGlossarySlug(selectedText.trim()) && (
+                <p>
+                  Glossary URL: <code>/glossary/{createGlossarySlug(selectedText.trim())}</code>
+                </p>
+              )}
               <label>
                 Short definition
                 <textarea
@@ -569,7 +647,7 @@ function InlineTextStyleControls({
                   rows={2}
                   value={glossaryDescription}
                   onChange={(event) => setGlossaryDescription(event.target.value)}
-                  placeholder="A concise, plain-language meaning."
+                  placeholder="Write a concise, plain-language meaning."
                 />
               </label>
               <label>
@@ -579,11 +657,11 @@ function InlineTextStyleControls({
                   rows={5}
                   value={glossaryDefinition}
                   onChange={(event) => setGlossaryDefinition(event.target.value)}
-                  placeholder="Explain the term in more detail."
+                  placeholder="Write the full meaning and examples for this term."
                 />
               </label>
               <span className="structured-inline-formatting-help">
-                If this term already exists, it will link to the published glossary page.
+                Write the meaning yourself. If this term is already published, leave definitions blank to link to it or fill both to update it.
               </span>
             </div>
           ) : (
@@ -1150,6 +1228,8 @@ export function StructuredArticleEditor({
       updateBlock(index, { ...block, text: value });
     } else if (block.type === "list") {
       updateBlock(index, { ...block, items: value.split(/\r?\n/) });
+    } else if (block.type === "markdown") {
+      updateBlock(index, { ...block, source: value });
     } else if (
       block.type === "heading" ||
       block.type === "paragraph" ||
@@ -1234,7 +1314,7 @@ export function StructuredArticleEditor({
     let replacement = linkedText;
     let linkedStart = selectionStart;
 
-    if (existingDirective) {
+    if (existingDirective && !/\bleftBar="true"/.test(existingDirective.attributes)) {
       const before = value.slice(existingDirective.contentStart, selectionStart);
       const after = value.slice(selectionEnd, existingDirective.contentEnd);
       const preservedBefore = before
@@ -1304,7 +1384,7 @@ export function StructuredArticleEditor({
     let replacement = styledText;
     let styledStart = selectionStart;
 
-    if (existingDirective) {
+    if (existingDirective && !/\bleftBar="true"/.test(existingDirective.attributes)) {
       const before = value.slice(existingDirective.contentStart, selectionStart);
       const after = value.slice(selectionEnd, existingDirective.contentEnd);
       const preservedBefore = before
@@ -1318,7 +1398,8 @@ export function StructuredArticleEditor({
       replacement = `${preservedBefore}${styledText}${preservedAfter}`;
       styledStart = replaceStart + preservedBefore.length;
     }
-    onValueChange(value.slice(0, replaceStart) + replacement + value.slice(replaceEnd));
+    const nextValue = value.slice(0, replaceStart) + replacement + value.slice(replaceEnd);
+    onValueChange(nextValue);
     setTextStyleErrors((current) => {
       const next = { ...current };
       delete next[blockId];
@@ -1329,6 +1410,7 @@ export function StructuredArticleEditor({
       textarea.focus();
       const contentStart = styledStart + ":text[".length;
       textarea.setSelectionRange(contentStart, contentStart + escapedText.length);
+      rememberBlockSelection(blockId, nextValue, textarea);
     });
   }
 
@@ -1337,9 +1419,10 @@ export function StructuredArticleEditor({
     value: string,
     style: InlineTextStyle,
     onValueChange: (value: string) => void,
+    isList = false,
   ) {
     const textarea = textAreaRefs.current.get(blockId);
-    if (!textarea || textarea.selectionStart === textarea.selectionEnd) {
+    if (!textarea) {
       setTextStyleErrors((current) => ({
         ...current,
         [blockId]: "Select some text before applying a style.",
@@ -1347,8 +1430,107 @@ export function StructuredArticleEditor({
       return;
     }
 
-    const { selectionStart, selectionEnd } = textarea;
+    let { selectionStart, selectionEnd } = textarea;
+    if (style === "leftBar" && selectionStart === selectionEnd) {
+      const lineStart = value.lastIndexOf("\n", Math.max(0, selectionStart - 1)) + 1;
+      const nextNewline = value.indexOf("\n", selectionStart);
+      const lineEnd = nextNewline === -1 ? value.length : nextNewline;
+      if (value.slice(lineStart, lineEnd).trim()) {
+        selectionStart = lineStart;
+        selectionEnd = lineEnd;
+      }
+    }
+
+    if (selectionStart === selectionEnd) {
+      setTextStyleErrors((current) => ({
+        ...current,
+        [blockId]: "Select some text before applying a style.",
+      }));
+      return;
+    }
+
     const selectedText = value.slice(selectionStart, selectionEnd);
+
+    if (style === "bold" || style === "italic") {
+      if (/\r?\n/.test(selectedText)) {
+        setTextStyleErrors((current) => ({
+          ...current,
+          [blockId]: "Apply styles to text on one line at a time.",
+        }));
+        return;
+      }
+      const marker = style === "bold" ? "**" : "*";
+      const isWrapped =
+        selectedText.startsWith(marker) &&
+        selectedText.endsWith(marker) &&
+        selectedText.length > marker.length * 2;
+      const replacement = isWrapped
+        ? selectedText.slice(marker.length, -marker.length)
+        : `${marker}${selectedText}${marker}`;
+      const nextValue =
+        value.slice(0, selectionStart) + replacement + value.slice(selectionEnd);
+      onValueChange(nextValue);
+      setTextStyleErrors((current) => {
+        const next = { ...current };
+        delete next[blockId];
+        return next;
+      });
+      requestAnimationFrame(() => {
+        textarea.focus();
+        const innerStart = isWrapped ? selectionStart : selectionStart + marker.length;
+        const innerLength = isWrapped ? replacement.length : selectedText.length;
+        textarea.setSelectionRange(innerStart, innerStart + innerLength);
+        rememberBlockSelection(blockId, nextValue, textarea);
+      });
+      return;
+    }
+
+    if (style === "leftBar") {
+      const leftBarMatch = selectedText.match(
+        /^:text\[([\s\S]*)\]\{leftBar="true"\}$/,
+      );
+      if (leftBarMatch) {
+        const unwrapped = leftBarMatch[1];
+        const nextValue =
+          value.slice(0, selectionStart) + unwrapped + value.slice(selectionEnd);
+        onValueChange(nextValue);
+        setTextStyleErrors((current) => {
+          const next = { ...current };
+          delete next[blockId];
+          return next;
+        });
+        requestAnimationFrame(() => {
+          textarea.focus();
+          textarea.setSelectionRange(selectionStart, selectionStart + unwrapped.length);
+          rememberBlockSelection(blockId, nextValue, textarea);
+        });
+        return;
+      }
+
+      const splitPattern = isList ? /(\r?\n)/ : /(\r?\n\r?\n)/;
+      const parts = selectedText.split(splitPattern);
+      const styledLeftBar = parts
+        .map((part, partIndex) => {
+          if (partIndex % 2 === 1 || !part.trim()) return part;
+          return `:text[${escapeUnmatchedBrackets(part)}]{leftBar="true"}`;
+        })
+        .join("");
+      const nextValue =
+        value.slice(0, selectionStart) + styledLeftBar + value.slice(selectionEnd);
+      onValueChange(nextValue);
+      setTextStyleErrors((current) => {
+        const next = { ...current };
+        delete next[blockId];
+        return next;
+      });
+      requestAnimationFrame(() => {
+        textarea.focus();
+        textarea.setSelectionRange(selectionStart, selectionStart + styledLeftBar.length);
+        rememberBlockSelection(blockId, nextValue, textarea);
+      });
+      return;
+    }
+
     if (/\r?\n/.test(selectedText)) {
       setTextStyleErrors((current) => ({
         ...current,
@@ -1374,6 +1556,7 @@ export function StructuredArticleEditor({
       textarea.focus();
       const contentStart = selectionStart + ":text[".length;
       textarea.setSelectionRange(contentStart, contentStart + escapedText.length);
+      rememberBlockSelection(blockId, nextValue, textarea);
     });
   }
 
@@ -1383,20 +1566,26 @@ export function StructuredArticleEditor({
     child: GroupChildBlock,
     style: InlineTextStyle,
   ) {
-    applyInlineTextStyle(child.id, getGroupChildText(child), style, (value) => {
-      if (child.type === "list") {
-        updateGroupChild(index, childIndex, {
-          ...child,
-          items: value.split(/\r?\n/),
-        });
-      } else if (
-        child.type === "heading" ||
-        child.type === "paragraph" ||
-        child.type === "quote"
-      ) {
-        updateGroupChild(index, childIndex, { ...child, text: value });
-      }
-    });
+    applyInlineTextStyle(
+      child.id,
+      getGroupChildText(child),
+      style,
+      (value) => {
+        if (child.type === "list") {
+          updateGroupChild(index, childIndex, {
+            ...child,
+            items: value.split(/\r?\n/),
+          });
+        } else if (
+          child.type === "heading" ||
+          child.type === "paragraph" ||
+          child.type === "quote"
+        ) {
+          updateGroupChild(index, childIndex, { ...child, text: value });
+        }
+      },
+      child.type === "list",
+    );
   }
 
   function applyGroupChildAppearance(
@@ -2403,6 +2592,7 @@ export function StructuredArticleEditor({
                           block.items.join("\n"),
                           style,
                           (value) => updateInlineText(index, value),
+                          true,
                         )
                       }
                       onApplyLink={(link) =>
@@ -2634,15 +2824,61 @@ export function StructuredArticleEditor({
                   </div>
                 )}
                 {block.type === "markdown" && (
-                  <textarea
-                    aria-label="Markdown or embed source"
-                    rows={5}
-                    placeholder="Paste an infographic, video, callout, or other Markdown block…"
-                    value={block.source}
-                    onChange={(event) =>
-                      updateBlock(index, { ...block, source: event.target.value })
-                    }
-                  />
+                  <>
+                    <InlineTextStyleControls
+                      onApply={(style) =>
+                        applyInlineTextStyle(block.id, block.source, style, (value) =>
+                          updateInlineText(index, value),
+                        )
+                      }
+                      onApplyLink={(link) =>
+                        applyInlineLink(block.id, block.source, link, (value) =>
+                          updateInlineText(index, value),
+                        )
+                      }
+                      onValidateLinkSelection={() =>
+                        validateInlineLinkSelection(block.id, block.source)
+                      }
+                      onApplyAppearance={(appearance) =>
+                        applyInlineAppearance(
+                          block.id,
+                          block.source,
+                          appearance,
+                          (value) => updateInlineText(index, value),
+                        )
+                      }
+                      message={textStyleErrors[block.id]}
+                      selectedText={selectedTextByBlock[block.id] ?? ""}
+                      uploadedFonts={uploadedFonts}
+                      onUploadFont={onUploadFont}
+                      uploadingFont={uploadingFont}
+                    />
+                    <textarea
+                      ref={(element) => {
+                        if (element) textAreaRefs.current.set(block.id, element);
+                        else textAreaRefs.current.delete(block.id);
+                      }}
+                      aria-label="Markdown or embed source"
+                      rows={5}
+                      placeholder="Paste an infographic, video, callout, or other Markdown block…"
+                      value={block.source}
+                      onSelect={(event) =>
+                        rememberBlockSelection(
+                          block.id,
+                          block.source,
+                          event.currentTarget,
+                        )
+                      }
+                      onChange={(event) => {
+                        rememberBlockSelection(
+                          block.id,
+                          event.target.value,
+                          event.currentTarget,
+                        );
+                        updateBlock(index, { ...block, source: event.target.value });
+                      }}
+                    />
+                  </>
                 )}
               </li>
             ))}

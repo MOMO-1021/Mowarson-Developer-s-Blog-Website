@@ -39,6 +39,9 @@ const remarkArticleTextStyles: Plugin<[], Root> = () => (tree) => {
         if (attributes.italic === "true") {
           classNames.push("italic");
         }
+        if (attributes.bold === "true") {
+          classNames.push("bold");
+        }
         if (attributes.underline === "true") {
           classNames.push("underline");
         }
@@ -50,6 +53,9 @@ const remarkArticleTextStyles: Plugin<[], Root> = () => (tree) => {
         }
         if (attributes.subscript === "true") {
           classNames.push("subscript");
+        }
+        if (attributes.leftBar === "true") {
+          classNames.push("left-bar");
         }
         if (/^#[0-9a-fA-F]{6}$/.test(color)) {
           classNames.push(`color-${color.slice(1)}`);
@@ -398,6 +404,7 @@ export function ArticleMarkdown({ content }: { content: string }) {
             if (sizeClass) style.fontSize = `${sizeClass.slice(5)}px`;
             if (colorClass) style.color = `#${colorClass.slice(6)}`;
             if (weightClass) style.fontWeight = Number(weightClass.slice(7));
+            else if (classes.includes("bold")) style.fontWeight = 700;
             if (classes.includes("italic")) style.fontStyle = "italic";
             if (textDecorations.length > 0) {
               style.textDecorationLine = textDecorations.join(" ");
@@ -424,7 +431,14 @@ export function ArticleMarkdown({ content }: { content: string }) {
                 shape === "pill" ? "999px" : shape === "rounded" ? "0.55rem" : "0";
             }
 
-            return <span style={style}>{children}</span>;
+            return (
+              <span
+                className={classes.includes("left-bar") ? "article-text-left-bar" : undefined}
+                style={style}
+              >
+                {children}
+              </span>
+            );
           },
           h2({ children }) {
             const id = headingToId(extractNodeText(children));
