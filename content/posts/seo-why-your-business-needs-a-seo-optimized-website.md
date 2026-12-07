@@ -26,7 +26,7 @@ Anyone with no prior relevant SEO knowledge can read it! It is that easy.
 ## Key takeaways
 
 - A SEO Optimized website ranks better on Google and so, your prospective customers can find you much easier.
-- SEO Works by aligning your site to what Search Engines(Google, Bing, etc.) reward: Relevant Content, Technical Health & Site Authority.
+- SEO Works by aligning your site to what Search Engines(Google, Bing, etc.) reward: Relevant Content, Technical Health & [:text[Site Authority]{font="system" size="18" color="#1d4ed8" weight="400" italic="false"}](/glossary/site-authority).
 - Unlike Paid search ads, your Visibility does not go away after you stop paying.
 
 ## What a "SEO Optimized Website" basically means
