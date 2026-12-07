@@ -18,6 +18,54 @@ type ArticleBlockData =
 type ArticleBlock = ArticleBlockData & { id: string };
 type BlockType = ArticleBlock["type"];
 type InsertPosition = "start" | "end" | `after:${number}`;
+type InlineTextStyle = "underline" | "strikethrough" | "superscript" | "subscript";
+
+const inlineTextStyles: {
+  value: InlineTextStyle;
+  label: string;
+  buttonText: string;
+}[] = [
+  { value: "underline", label: "Underline", buttonText: "U" },
+  { value: "strikethrough", label: "Strikethrough", buttonText: "S" },
+  { value: "superscript", label: "Superscript", buttonText: "x²" },
+  { value: "subscript", label: "Subscript", buttonText: "x₂" },
+];
+
+function InlineTextStyleControls({
+  onApply,
+  message,
+}: {
+  onApply: (style: InlineTextStyle) => void;
+  message?: string;
+}) {
+  return (
+    <div className="structured-inline-formatting">
+      <div role="group" aria-label="Inline text formatting">
+        {inlineTextStyles.map((style) => (
+          <button
+            key={style.value}
+            type="button"
+            aria-label={style.label}
+            title={style.label}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onApply(style.value)}
+          >
+            {style.buttonText}
+          </button>
+        ))}
+      </div>
+      {message ? (
+        <span className="structured-inline-formatting-message" role="status">
+          {message}
+        </span>
+      ) : (
+        <span className="structured-inline-formatting-help">
+          Select text, then choose a style.
+        </span>
+      )}
+    </div>
+  );
+}
 
 function isBlockStart(line: string): boolean {
   return (
@@ -284,10 +332,12 @@ export function StructuredArticleEditor({
     Record<string, File | undefined>
   >({});
   const [imageUploadErrors, setImageUploadErrors] = useState<Record<string, string>>({});
+  const [textStyleErrors, setTextStyleErrors] = useState<Record<string, string>>({});
   const lastEmittedBody = useRef(body);
   const blocksRef = useRef(blocks);
   const blockListRef = useRef<HTMLOListElement>(null);
   const imageFileInputsRef = useRef(new Map<string, HTMLInputElement>());
+  const textAreaRefs = useRef(new Map<string, HTMLTextAreaElement>());
 
   useEffect(() => {
     if (body === lastEmittedBody.current) return;
@@ -318,6 +368,64 @@ export function StructuredArticleEditor({
 
   function updateBlock(index: number, block: ArticleBlock) {
     commit(blocks.map((current, position) => (position === index ? block : current)));
+  }
+
+  function updateInlineText(index: number, value: string) {
+    const block = blocks[index];
+    if (block.type === "list") {
+      updateBlock(index, { ...block, items: value.split(/\r?\n/) });
+    } else if (
+      block.type === "heading" ||
+      block.type === "paragraph" ||
+      block.type === "quote"
+    ) {
+      updateBlock(index, { ...block, text: value });
+    }
+  }
+
+  function applyInlineTextStyle(
+    index: number,
+    blockId: string,
+    value: string,
+    style: InlineTextStyle,
+  ) {
+    const textarea = textAreaRefs.current.get(blockId);
+    if (!textarea || textarea.selectionStart === textarea.selectionEnd) {
+      setTextStyleErrors((current) => ({
+        ...current,
+        [blockId]: "Select some text before applying a style.",
+      }));
+      return;
+    }
+
+    const { selectionStart, selectionEnd } = textarea;
+    const selectedText = value.slice(selectionStart, selectionEnd);
+    if (/\r?\n/.test(selectedText)) {
+      setTextStyleErrors((current) => ({
+        ...current,
+        [blockId]: "Apply styles to text on one line at a time.",
+      }));
+      return;
+    }
+
+    const escapedText = selectedText
+      .replace(/\\/g, "\\\\")
+      .replace(/\]/g, "\\]");
+    const styledText = `:text[${escapedText}]{${style}="true"}`;
+    const nextValue =
+      value.slice(0, selectionStart) + styledText + value.slice(selectionEnd);
+    updateInlineText(index, nextValue);
+    setTextStyleErrors((current) => {
+      const next = { ...current };
+      delete next[blockId];
+      return next;
+    });
+
+    requestAnimationFrame(() => {
+      textarea.focus();
+      const contentStart = selectionStart + ":text[".length;
+      textarea.setSelectionRange(contentStart, contentStart + escapedText.length);
+    });
   }
 
   function changeBlockType(index: number, type: BlockType) {
@@ -583,26 +691,50 @@ export function StructuredArticleEditor({
                 </div>
 
                 {block.type === "heading" && (
-                  <textarea
-                    aria-label={`Heading H${block.level} text`}
-                    rows={2}
-                    placeholder={`Write the H${block.level} heading here…`}
-                    value={block.text}
-                    onChange={(event) =>
-                      updateBlock(index, { ...block, text: event.target.value })
-                    }
-                  />
+                  <>
+                    <InlineTextStyleControls
+                      onApply={(style) =>
+                        applyInlineTextStyle(index, block.id, block.text, style)
+                      }
+                      message={textStyleErrors[block.id]}
+                    />
+                    <textarea
+                      ref={(element) => {
+                        if (element) textAreaRefs.current.set(block.id, element);
+                        else textAreaRefs.current.delete(block.id);
+                      }}
+                      aria-label={`Heading H${block.level} text`}
+                      rows={2}
+                      placeholder={`Write the H${block.level} heading here…`}
+                      value={block.text}
+                      onChange={(event) =>
+                        updateBlock(index, { ...block, text: event.target.value })
+                      }
+                    />
+                  </>
                 )}
                 {block.type === "paragraph" && (
-                  <textarea
-                    aria-label="Paragraph text"
-                    rows={4}
-                    placeholder="Write one focused paragraph (about 2–4 sentences)…"
-                    value={block.text}
-                    onChange={(event) =>
-                      updateBlock(index, { ...block, text: event.target.value })
-                    }
-                  />
+                  <>
+                    <InlineTextStyleControls
+                      onApply={(style) =>
+                        applyInlineTextStyle(index, block.id, block.text, style)
+                      }
+                      message={textStyleErrors[block.id]}
+                    />
+                    <textarea
+                      ref={(element) => {
+                        if (element) textAreaRefs.current.set(block.id, element);
+                        else textAreaRefs.current.delete(block.id);
+                      }}
+                      aria-label="Paragraph text"
+                      rows={4}
+                      placeholder="Write one focused paragraph (about 2–4 sentences)…"
+                      value={block.text}
+                      onChange={(event) =>
+                        updateBlock(index, { ...block, text: event.target.value })
+                      }
+                    />
+                  </>
                 )}
                 {block.type === "link" && (
                   <div className="structured-link-fields">
@@ -625,29 +757,53 @@ export function StructuredArticleEditor({
                   </div>
                 )}
                 {block.type === "list" && (
-                  <textarea
-                    aria-label={block.ordered ? "Numbered list items" : "Bulleted list items"}
-                    rows={Math.max(3, block.items.length)}
-                    placeholder="Write one list item per line…"
-                    value={block.items.join("\n")}
-                    onChange={(event) =>
-                      updateBlock(index, {
-                        ...block,
-                        items: event.target.value.split(/\r?\n/),
-                      })
-                    }
-                  />
+                  <>
+                    <InlineTextStyleControls
+                      onApply={(style) =>
+                        applyInlineTextStyle(index, block.id, block.items.join("\n"), style)
+                      }
+                      message={textStyleErrors[block.id]}
+                    />
+                    <textarea
+                      ref={(element) => {
+                        if (element) textAreaRefs.current.set(block.id, element);
+                        else textAreaRefs.current.delete(block.id);
+                      }}
+                      aria-label={block.ordered ? "Numbered list items" : "Bulleted list items"}
+                      rows={Math.max(3, block.items.length)}
+                      placeholder="Write one list item per line…"
+                      value={block.items.join("\n")}
+                      onChange={(event) =>
+                        updateBlock(index, {
+                          ...block,
+                          items: event.target.value.split(/\r?\n/),
+                        })
+                      }
+                    />
+                  </>
                 )}
                 {block.type === "quote" && (
-                  <textarea
-                    aria-label="Quote text"
-                    rows={3}
-                    placeholder="Write the quotation or pull quote…"
-                    value={block.text}
-                    onChange={(event) =>
-                      updateBlock(index, { ...block, text: event.target.value })
-                    }
-                  />
+                  <>
+                    <InlineTextStyleControls
+                      onApply={(style) =>
+                        applyInlineTextStyle(index, block.id, block.text, style)
+                      }
+                      message={textStyleErrors[block.id]}
+                    />
+                    <textarea
+                      ref={(element) => {
+                        if (element) textAreaRefs.current.set(block.id, element);
+                        else textAreaRefs.current.delete(block.id);
+                      }}
+                      aria-label="Quote text"
+                      rows={3}
+                      placeholder="Write the quotation or pull quote…"
+                      value={block.text}
+                      onChange={(event) =>
+                        updateBlock(index, { ...block, text: event.target.value })
+                      }
+                    />
+                  </>
                 )}
                 {block.type === "image" && (
                   <div className="structured-image-fields">

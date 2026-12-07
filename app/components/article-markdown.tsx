@@ -39,6 +39,18 @@ const remarkArticleTextStyles: Plugin<[], Root> = () => (tree) => {
         if (attributes.italic === "true") {
           classNames.push("italic");
         }
+        if (attributes.underline === "true") {
+          classNames.push("underline");
+        }
+        if (attributes.strikethrough === "true") {
+          classNames.push("strikethrough");
+        }
+        if (attributes.superscript === "true") {
+          classNames.push("superscript");
+        }
+        if (attributes.subscript === "true") {
+          classNames.push("subscript");
+        }
         if (/^#[0-9a-fA-F]{6}$/.test(color)) {
           classNames.push(`color-${color.slice(1)}`);
         }
@@ -344,6 +356,10 @@ export function ArticleMarkdown({ content }: { content: string }) {
             );
             const weightClass = classes.find((name) => /^weight-[1-9]\d{2}$/.test(name));
             const style: React.CSSProperties = { fontSynthesis: "weight style" };
+            const textDecorations = [
+              classes.includes("underline") ? "underline" : "",
+              classes.includes("strikethrough") ? "line-through" : "",
+            ].filter(Boolean);
 
             if (fontClass) {
               try {
@@ -357,6 +373,16 @@ export function ArticleMarkdown({ content }: { content: string }) {
             if (colorClass) style.color = `#${colorClass.slice(6)}`;
             if (weightClass) style.fontWeight = Number(weightClass.slice(7));
             if (classes.includes("italic")) style.fontStyle = "italic";
+            if (textDecorations.length > 0) {
+              style.textDecorationLine = textDecorations.join(" ");
+            }
+            if (classes.includes("superscript")) {
+              style.verticalAlign = "super";
+              style.fontSize = "0.75em";
+            } else if (classes.includes("subscript")) {
+              style.verticalAlign = "sub";
+              style.fontSize = "0.75em";
+            }
             if (backgroundClass) {
               style.backgroundColor = `#${backgroundClass.slice(11)}`;
               style.padding = "0.12em 0.38em";
