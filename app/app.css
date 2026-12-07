@@ -2697,8 +2697,59 @@
 
 .structured-article-editor {
   display: grid;
-  gap: 14px;
   margin-top: 20px;
+  border: 1px solid #dfe6ef;
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.structured-editor-summary,
+.infographic-builder-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 14px 16px;
+  color: #334155;
+  cursor: pointer;
+  list-style: none;
+}
+
+.structured-editor-summary::-webkit-details-marker,
+.infographic-builder-summary::-webkit-details-marker {
+  display: none;
+}
+
+.structured-editor-summary::before,
+.infographic-builder-summary::before {
+  content: "▸";
+  color: #2563eb;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.structured-article-editor[open] > .structured-editor-summary::before,
+.infographic-builder[open] > .infographic-builder-summary::before {
+  content: "▾";
+}
+
+.structured-editor-summary strong,
+.infographic-builder-summary strong {
+  color: #0f172a;
+  font-size: 0.94rem;
+}
+
+.structured-editor-help {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.84rem;
+}
+
+.structured-editor-content {
+  display: grid;
+  gap: 14px;
+  padding: 0 14px 14px;
 }
 
 .structured-editor-heading {
@@ -2716,14 +2767,6 @@
 .structured-editor-heading strong {
   color: #0f172a;
   font-size: 0.96rem;
-}
-
-.structured-editor-heading p {
-  max-width: 680px;
-  margin: 5px 0 0;
-  color: #64748b;
-  font-size: 0.85rem;
-  line-height: 1.55;
 }
 
 .structured-add-block,
@@ -2851,6 +2894,36 @@
   gap: 8px;
 }
 
+.structured-image-fields {
+  display: grid;
+  gap: 8px;
+}
+
+.structured-image-upload {
+  display: grid;
+  gap: 5px;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.structured-image-upload input {
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 9px;
+  border: 1px solid #dfe6ef;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font: inherit;
+}
+
+.structured-image-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 0.82rem;
+}
+
 .structured-editor-empty {
   margin: 0;
   padding: 24px;
@@ -2941,13 +3014,22 @@
 }
 
 .infographic-builder {
-  display: grid;
-  gap: 14px;
   margin-top: 12px;
-  padding: 16px;
   border: 1px solid #dfe6ef;
   border-radius: 14px;
   background: #fff;
+  overflow: hidden;
+}
+
+.infographic-builder-content {
+  display: grid;
+  gap: 14px;
+  padding: 0 16px 16px;
+}
+
+.infographic-builder[open] > .infographic-builder-summary {
+  border: 1px solid #dfe6ef;
+  border-width: 0 0 1px;
 }
 
 .infographic-builder-heading,

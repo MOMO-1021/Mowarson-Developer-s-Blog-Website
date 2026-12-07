@@ -1,3 +1,53 @@
+export interface UploadedArticleImage {
+  url: string;
+  width: number;
+  height: number;
+}
+
+export async function uploadArticleImage(file: File): Promise<UploadedArticleImage> {
+  if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+    throw new Error("Choose a JPEG, PNG, WebP, or GIF image.");
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    throw new Error("Images must be 8 MB or smaller.");
+  }
+
+  const bitmap = await createImageBitmap(file);
+  const { width, height } = bitmap;
+  bitmap.close();
+
+  const formData = new FormData();
+  formData.set("file", file);
+  const response = await fetch("/api/admin/media", {
+    method: "POST",
+    body: formData,
+  });
+  const result: unknown = await response.json();
+  if (!response.ok) {
+    const message =
+      result &&
+      typeof result === "object" &&
+      "error" in result &&
+      typeof result.error === "string"
+        ? result.error
+        : "The image could not be uploaded.";
+    throw new Error(message);
+  }
+  if (
+    !result ||
+    typeof result !== "object" ||
+    !("url" in result) ||
+    typeof result.url !== "string" ||
+    !/^\/blog-media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|gif)$/.test(
+      result.url,
+    )
+  ) {
+    throw new Error("The image upload returned an invalid file path.");
+  }
+
+  return { url: result.url, width, height };
+}
+
 export function getVideoEmbedUrl(value: string): string | null {
   let url: URL;
   try {

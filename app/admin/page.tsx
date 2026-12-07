@@ -3,7 +3,7 @@
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { getVideoEmbedUrl } from "@/lib/article-media";
+import { getVideoEmbedUrl, uploadArticleImage } from "@/lib/article-media";
 import {
   CATEGORY_META,
   FORMAT_LABELS,
@@ -58,7 +58,7 @@ interface UploadedArticleFont {
 
 function getUploadedArticleImages(body: string): UploadedArticleImage[] {
   const pattern =
-    /!\[([^\r\n]*?)\]\((\/blog-media\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|gif))(?:\s+"dimensions=\d+x\d+")?\)/g;
+    /!\[([^\r\n]*?)\]\((\/blog-media\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|gif))(?:\s+"(?:\\.|[^"\\])*")?\)/g;
   const images: UploadedArticleImage[] = [];
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(body)) !== null) {
@@ -109,7 +109,7 @@ function removeUploadedImageMarkdown(body: string, url: string): string {
   return body
     .replace(
       new RegExp(
-        `!\\[[^\\r\\n]*?\\]\\(${escapedUrl}(?:\\s+"dimensions=\\d+x\\d+")?\\)`,
+        `!\\[[^\\r\\n]*?\\]\\(${escapedUrl}(?:\\s+"(?:\\\\.|[^"\\\\])*")?\\)`,
         "g",
       ),
       "",
@@ -646,24 +646,14 @@ export default function AdminPage() {
     setError("");
     setMessage("");
     try {
-      const bitmap = await createImageBitmap(selectedImage);
-      const { width, height } = bitmap;
-      bitmap.close();
-
-      const formData = new FormData();
-      formData.set("file", selectedImage);
-      const response = await fetch("/api/admin/media", { method: "POST", body: formData });
-      const result = await response.json();
-      if (!response.ok) {
-        throw new Error(result.error || "The image could not be uploaded.");
-      }
+      const uploadedImage = await uploadArticleImage(selectedImage);
       const safeAlt = imageAlt
         .trim()
         .replace(/\\/g, "\\\\")
         .replace(/\[/g, "\\[")
         .replace(/\]/g, "\\]");
       appendToArticle(
-        `![${safeAlt}](${result.url} "dimensions=${width}x${height}")`,
+        `![${safeAlt}](${uploadedImage.url} "dimensions=${uploadedImage.width}x${uploadedImage.height}")`,
       );
       setMessage("Image uploaded and added to your article.");
       setImageAlt("");
@@ -1424,111 +1414,115 @@ export default function AdminPage() {
                     </div>
                   </div>
                 </div>
-                <div className="editor-toolbar-group">
-                  <label className="media-input-label">
-                    Image description (required)
-                    <input
-                      value={imageAlt}
-                      maxLength={200}
-                      placeholder="Describe the image"
-                      onChange={(event) => setImageAlt(event.target.value)}
-                    />
-                  </label>
-                  <label className="media-input-label media-file-label">
-                    Choose photo
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      ref={imageFileInputRef}
-                      disabled={uploadingImage}
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (file) {
-                          setSelectedImage(file);
-                          setError("");
-                        }
-                      }}
-                    />
-                  </label>
-                  {selectedImage && (
-                    <span className="media-help">Selected: {selectedImage.name}</span>
-                  )}
-                  <button
-                    type="button"
-                    className="kb-chip"
-                    disabled={uploadingImage || !selectedImage || !imageAlt.trim()}
-                    onClick={() => void uploadImage()}
-                  >
-                    {uploadingImage ? "Uploading…" : "Upload & insert photo"}
-                  </button>
-                  <span className="media-help">
-                    Choose a photo and add its description, then upload it into the article.
-                  </span>
-                  <span className="media-help">JPEG, PNG, WebP, or GIF; max 8 MB</span>
-                </div>
-                {mediaImages.length > 0 && (
-                  <div className="media-photo-list" role="group" aria-label="Uploaded post images">
-                    <strong>Uploaded images used by this post</strong>
-                    {mediaImages.map((image) => {
-                      const retrying = pendingImageDeletes.some(
-                        (pending) => pending.url === image.url,
-                      );
-                      return (
-                        <div className="media-photo-item" key={image.url}>
-                          <img
-                            src={image.url}
-                            alt={image.alt}
-                            width={42}
-                            height={42}
-                            loading="lazy"
-                            decoding="async"
-                          />
-                          <span>{image.alt || "Uploaded photo"}</span>
-                          <button
-                            type="button"
-                            className="media-photo-delete"
-                            disabled={saving || deletingImageUrl === image.url}
-                            onClick={() => void deleteArticleImage(image)}
-                          >
-                            {deletingImageUrl === image.url
-                              ? "Deleting…"
-                              : retrying
-                                ? "Retry delete"
-                                : "Delete"}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
+                {!structuredEditor && (
+                  <>
+                    <div className="editor-toolbar-group">
+                      <label className="media-input-label">
+                        Image description (required)
+                        <input
+                          value={imageAlt}
+                          maxLength={200}
+                          placeholder="Describe the image"
+                          onChange={(event) => setImageAlt(event.target.value)}
+                        />
+                      </label>
+                      <label className="media-input-label media-file-label">
+                        Choose photo
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          ref={imageFileInputRef}
+                          disabled={uploadingImage}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file) {
+                              setSelectedImage(file);
+                              setError("");
+                            }
+                          }}
+                        />
+                      </label>
+                      {selectedImage && (
+                        <span className="media-help">Selected: {selectedImage.name}</span>
+                      )}
+                      <button
+                        type="button"
+                        className="kb-chip"
+                        disabled={uploadingImage || !selectedImage || !imageAlt.trim()}
+                        onClick={() => void uploadImage()}
+                      >
+                        {uploadingImage ? "Uploading…" : "Upload & insert photo"}
+                      </button>
+                      <span className="media-help">
+                        Choose a photo and add its description, then upload it into the article.
+                      </span>
+                      <span className="media-help">JPEG, PNG, WebP, or GIF; max 8 MB</span>
+                    </div>
+                    {mediaImages.length > 0 && (
+                      <div className="media-photo-list" role="group" aria-label="Uploaded post images">
+                        <strong>Uploaded images used by this post</strong>
+                        {mediaImages.map((image) => {
+                          const retrying = pendingImageDeletes.some(
+                            (pending) => pending.url === image.url,
+                          );
+                          return (
+                            <div className="media-photo-item" key={image.url}>
+                              <img
+                                src={image.url}
+                                alt={image.alt}
+                                width={42}
+                                height={42}
+                                loading="lazy"
+                                decoding="async"
+                              />
+                              <span>{image.alt || "Uploaded photo"}</span>
+                              <button
+                                type="button"
+                                className="media-photo-delete"
+                                disabled={saving || deletingImageUrl === image.url}
+                                onClick={() => void deleteArticleImage(image)}
+                              >
+                                {deletingImageUrl === image.url
+                                  ? "Deleting…"
+                                  : retrying
+                                    ? "Retry delete"
+                                    : "Delete"}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <div className="editor-toolbar-group">
+                      <label className="media-input-label">
+                        YouTube or Vimeo URL
+                        <input
+                          type="url"
+                          value={videoUrl}
+                          placeholder="https://youtu.be/…"
+                          onChange={(event) => setVideoUrl(event.target.value)}
+                        />
+                      </label>
+                      <label className="media-input-label">
+                        Video title (optional)
+                        <input
+                          value={videoTitle}
+                          maxLength={160}
+                          placeholder="Describe the video"
+                          onChange={(event) => setVideoTitle(event.target.value)}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="kb-chip"
+                        disabled={!videoUrl.trim()}
+                        onClick={insertVideo}
+                      >
+                        + Embed video
+                      </button>
+                    </div>
+                  </>
                 )}
-                <div className="editor-toolbar-group">
-                  <label className="media-input-label">
-                    YouTube or Vimeo URL
-                    <input
-                      type="url"
-                      value={videoUrl}
-                      placeholder="https://youtu.be/…"
-                      onChange={(event) => setVideoUrl(event.target.value)}
-                    />
-                  </label>
-                  <label className="media-input-label">
-                    Video title (optional)
-                    <input
-                      value={videoTitle}
-                      maxLength={160}
-                      placeholder="Describe the video"
-                      onChange={(event) => setVideoTitle(event.target.value)}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="kb-chip"
-                    disabled={!videoUrl.trim()}
-                    onClick={insertVideo}
-                  >
-                    + Embed video
-                  </button>
-                </div>
                 <div className="editor-toolbar-group">
                   <button
                     type="button"

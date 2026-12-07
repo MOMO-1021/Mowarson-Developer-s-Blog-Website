@@ -1,25 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { getVideoEmbedUrl, uploadArticleImage } from "@/lib/article-media";
 
 type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
-type ArticleBlock =
+type ArticleBlockData =
   | { type: "heading"; level: HeadingLevel; text: string }
   | { type: "paragraph"; text: string }
   | { type: "link"; text: string; url: string }
   | { type: "list"; ordered: boolean; items: string[] }
   | { type: "quote"; text: string }
   | { type: "image"; alt: string; url: string; title: string }
+  | { type: "video"; url: string; title: string }
   | { type: "markdown"; source: string };
 
+type ArticleBlock = ArticleBlockData & { id: string };
 type BlockType = ArticleBlock["type"];
 type InsertPosition = "start" | "end" | `after:${number}`;
 
 function isBlockStart(line: string): boolean {
   return (
     /^ {0,3}(?:#{1,6}\s|```|>\s?|(?:[-+*]|\d+\.)\s|---+\s*$)/.test(line) ||
-    /^!\[[^\]]*\]\(/.test(line) ||
+    /^!\[.*\]\(/.test(line) ||
     /^\[[^\]]+\]\([^)]+\)$/.test(line) ||
     /^\s*<!--/.test(line)
   );
@@ -27,13 +30,55 @@ function isBlockStart(line: string): boolean {
 
 function parseMarkdownBlocks(source: string): ArticleBlock[] {
   const lines = source.split(/\r?\n/);
-  const blocks: ArticleBlock[] = [];
+  const blocks: ArticleBlockData[] = [];
   let index = 0;
 
   while (index < lines.length) {
     const line = lines[index];
     if (!line.trim()) {
       index += 1;
+      continue;
+    }
+
+    if (/^ {0,3}```video\s*$/i.test(line)) {
+      const codeLines = [line];
+      let closed = false;
+      index += 1;
+      while (index < lines.length) {
+        codeLines.push(lines[index]);
+        if (/^ {0,3}```/.test(lines[index])) {
+          closed = true;
+          index += 1;
+          break;
+        }
+        index += 1;
+      }
+
+      if (closed) {
+        try {
+          const parsed: unknown = JSON.parse(codeLines.slice(1, -1).join("\n"));
+          if (
+            parsed &&
+            typeof parsed === "object" &&
+            !Array.isArray(parsed) &&
+            "url" in parsed &&
+            typeof parsed.url === "string"
+          ) {
+            blocks.push({
+              type: "video",
+              url: parsed.url,
+              title: "title" in parsed && typeof parsed.title === "string"
+                ? parsed.title
+                : "",
+            });
+            continue;
+          }
+        } catch {
+          blocks.push({ type: "markdown", source: codeLines.join("\n") });
+          continue;
+        }
+      }
+      blocks.push({ type: "markdown", source: codeLines.join("\n") });
       continue;
     }
 
@@ -63,13 +108,13 @@ function parseMarkdownBlocks(source: string): ArticleBlock[] {
       continue;
     }
 
-    const image = line.match(/^!\[([^\]]*)\]\((\S+?)(?:\s+"([^"]*)")?\)$/);
+    const image = line.match(/^!\[(.*)\]\((\S+?)(?:\s+"(.*)")?\)$/);
     if (image) {
       blocks.push({
         type: "image",
-        alt: image[1],
+        alt: image[1].replace(/\\(.)/g, "$1"),
         url: image[2],
-        title: image[3] ?? "",
+        title: image[3]?.replace(/\\(.)/g, "$1") ?? "",
       });
       index += 1;
       continue;
@@ -125,7 +170,7 @@ function parseMarkdownBlocks(source: string): ArticleBlock[] {
     blocks.push({ type: "paragraph", text: paragraphLines.join("\n") });
   }
 
-  return blocks;
+  return blocks.map((block) => ({ ...block, id: crypto.randomUUID() }));
 }
 
 function escapeParagraphStart(text: string): string {
@@ -164,13 +209,26 @@ function serializeBlock(block: ArticleBlock): string {
       .join("\n");
   }
   if (block.type === "image") {
+    if (!block.url.trim()) return "";
     const alt = block.alt
       .replace(/\\/g, "\\\\")
       .replace(/[\[\]]/g, "\\$&");
     const url = block.url.trim().replace(/\s/g, "%20").replace(/[()]/g, (char) =>
       char === "(" ? "%28" : "%29",
     );
-    return `![${alt}](${url}${block.title ? ` "${block.title}"` : ""})`;
+    const title = block.title.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    return `![${alt}](${url}${title ? ` "${title}"` : ""})`;
+  }
+  if (block.type === "video") {
+    if (!block.url.trim()) return "";
+    return `\`\`\`video\n${JSON.stringify(
+      {
+        url: block.url.trim(),
+        ...(block.title.trim() ? { title: block.title.trim() } : {}),
+      },
+      null,
+      2,
+    )}\n\`\`\``;
   }
   return block.source.trim();
 }
@@ -179,13 +237,14 @@ function serializeBlocks(blocks: ArticleBlock[]): string {
   return blocks.map(serializeBlock).filter(Boolean).join("\n\n");
 }
 
-function createBlock(type: BlockType): ArticleBlock {
-  if (type === "heading") return { type, level: 2, text: "" };
-  if (type === "paragraph" || type === "quote") return { type, text: "" };
-  if (type === "link") return { type, text: "", url: "" };
-  if (type === "list") return { type, ordered: false, items: [""] };
-  if (type === "image") return { type, alt: "", url: "", title: "" };
-  return { type, source: "" };
+function createBlock(type: BlockType, id = crypto.randomUUID()): ArticleBlock {
+  if (type === "heading") return { id, type, level: 2, text: "" };
+  if (type === "paragraph" || type === "quote") return { id, type, text: "" };
+  if (type === "link") return { id, type, text: "", url: "" };
+  if (type === "list") return { id, type, ordered: false, items: [""] };
+  if (type === "image") return { id, type, alt: "", url: "", title: "" };
+  if (type === "video") return { id, type, url: "", title: "" };
+  return { id, type, source: "" };
 }
 
 function getBlockText(block: ArticleBlock): string {
@@ -195,6 +254,7 @@ function getBlockText(block: ArticleBlock): string {
   if (block.type === "link") return block.text;
   if (block.type === "list") return block.items.join("\n");
   if (block.type === "image") return block.alt;
+  if (block.type === "video") return block.url;
   return block.source;
 }
 
@@ -205,6 +265,7 @@ function semanticLabel(block: ArticleBlock): string {
   if (block.type === "list") return block.ordered ? "<ol><li>" : "<ul><li>";
   if (block.type === "quote") return "<blockquote>";
   if (block.type === "image") return "<figure><img>";
+  if (block.type === "video") return "Video embed";
   return "Markdown";
 }
 
@@ -218,12 +279,21 @@ export function StructuredArticleEditor({
   const [blocks, setBlocks] = useState(() => parseMarkdownBlocks(body));
   const [insertPosition, setInsertPosition] = useState<InsertPosition>("end");
   const [focusBlockIndex, setFocusBlockIndex] = useState<number | null>(null);
+  const [uploadingImageId, setUploadingImageId] = useState<string | null>(null);
+  const [selectedImageFiles, setSelectedImageFiles] = useState<
+    Record<string, File | undefined>
+  >({});
+  const [imageUploadErrors, setImageUploadErrors] = useState<Record<string, string>>({});
   const lastEmittedBody = useRef(body);
+  const blocksRef = useRef(blocks);
   const blockListRef = useRef<HTMLOListElement>(null);
+  const imageFileInputsRef = useRef(new Map<string, HTMLInputElement>());
 
   useEffect(() => {
     if (body === lastEmittedBody.current) return;
-    setBlocks(parseMarkdownBlocks(body));
+    const parsedBlocks = parseMarkdownBlocks(body);
+    blocksRef.current = parsedBlocks;
+    setBlocks(parsedBlocks);
     lastEmittedBody.current = body;
   }, [body]);
 
@@ -239,6 +309,7 @@ export function StructuredArticleEditor({
   }, [blocks, focusBlockIndex]);
 
   function commit(nextBlocks: ArticleBlock[]) {
+    blocksRef.current = nextBlocks;
     setBlocks(nextBlocks);
     const nextBody = serializeBlocks(nextBlocks);
     lastEmittedBody.current = nextBody;
@@ -251,7 +322,7 @@ export function StructuredArticleEditor({
 
   function changeBlockType(index: number, type: BlockType) {
     const currentText = getBlockText(blocks[index]);
-    const nextBlock = createBlock(type);
+    const nextBlock = createBlock(type, blocks[index].id);
     if (
       nextBlock.type === "heading" ||
       nextBlock.type === "paragraph" ||
@@ -264,6 +335,8 @@ export function StructuredArticleEditor({
       nextBlock.items = currentText.split(/\r?\n/);
     } else if (nextBlock.type === "image") {
       nextBlock.alt = currentText;
+    } else if (nextBlock.type === "video") {
+      nextBlock.url = currentText;
     } else {
       nextBlock.source = currentText;
     }
@@ -289,6 +362,71 @@ export function StructuredArticleEditor({
     }
   }
 
+  function setImageUploadError(blockId: string, message: string | null) {
+    setImageUploadErrors((current) => {
+      const next = { ...current };
+      if (message) next[blockId] = message;
+      else delete next[blockId];
+      return next;
+    });
+  }
+
+  async function uploadImageBlock(blockId: string) {
+    const file = selectedImageFiles[blockId];
+    const block = blocksRef.current.find((current) => current.id === blockId);
+    if (!file) {
+      setImageUploadError(blockId, "Choose an image file to upload.");
+      return;
+    }
+    if (!block || block.type !== "image") {
+      setImageUploadError(blockId, "This image block is no longer available.");
+      return;
+    }
+    if (!block.alt.trim()) {
+      setImageUploadError(blockId, "Add image alt text before uploading.");
+      return;
+    }
+
+    setUploadingImageId(blockId);
+    setImageUploadError(blockId, null);
+    try {
+      const uploaded = await uploadArticleImage(file);
+      const latestBlocks = blocksRef.current;
+      const index = latestBlocks.findIndex((current) => current.id === blockId);
+      const currentBlock = latestBlocks[index];
+      if (!currentBlock || currentBlock.type !== "image") {
+        throw new Error("The image block changed before the upload finished.");
+      }
+
+      const nextBlocks = latestBlocks.map((current, position) =>
+        position === index
+          ? {
+              ...currentBlock,
+              url: uploaded.url,
+              title:
+                currentBlock.title ||
+                `dimensions=${uploaded.width}x${uploaded.height}`,
+            }
+          : current,
+      );
+      commit(nextBlocks);
+      setSelectedImageFiles((current) => {
+        const next = { ...current };
+        delete next[blockId];
+        return next;
+      });
+      const input = imageFileInputsRef.current.get(blockId);
+      if (input) input.value = "";
+    } catch (cause) {
+      setImageUploadError(
+        blockId,
+        cause instanceof Error ? cause.message : "The image could not be uploaded.",
+      );
+    } finally {
+      setUploadingImageId(null);
+    }
+  }
+
   function moveBlock(index: number, offset: -1 | 1) {
     const target = index + offset;
     if (target < 0 || target >= blocks.length) return;
@@ -298,258 +436,338 @@ export function StructuredArticleEditor({
   }
 
   return (
-    <section className="structured-article-editor" aria-label="Structured article content">
-      <div className="structured-editor-heading">
-        <div>
-          <strong>Article content blocks</strong>
-          <p>
-            New blocks go at the selected position (the end by default). Choose an
-            element to add it, then write in its focused placeholder. Use the arrows
-            to reorder blocks; the article title above is the page H1.
-          </p>
-        </div>
-        <label className="structured-add-block">
-          Position
-          <select
-            aria-label="Block insertion position"
-            value={insertPosition}
-            onChange={(event) =>
-              setInsertPosition(event.target.value as InsertPosition)
-            }
-          >
-            <option value="start">Start of article</option>
-            {blocks.map((block, index) => (
-              <option key={index} value={`after:${index}`}>
-                After block {String(index + 1).padStart(2, "0")} — {semanticLabel(block)}
-              </option>
-            ))}
-            <option value="end">End of article</option>
-          </select>
-        </label>
-        <label className="structured-add-block">
-          Add a block
-          <select
-            value=""
-            onChange={(event) => {
-              const type = event.target.value as BlockType;
-              if (!type) return;
-              addBlock(type);
-            }}
-          >
-            <option value="">Choose element…</option>
-            <option value="heading">Heading</option>
-            <option value="paragraph">Paragraph</option>
-            <option value="link">Link</option>
-            <option value="list">Bulleted list</option>
-            <option value="quote">Quote</option>
-            <option value="image">Image</option>
-            <option value="markdown">Markdown / embed</option>
-          </select>
-        </label>
-      </div>
-
-      {blocks.length === 0 ? (
-        <p className="structured-editor-empty">
-          No content blocks yet. Choose an element above to begin writing.
+    <details className="structured-article-editor">
+      <summary className="structured-editor-summary">
+        <strong>Article content blocks ({blocks.length})</strong>
+      </summary>
+      <div className="structured-editor-content">
+        <p className="structured-editor-help">
+          New blocks go at the selected position (the end by default). Choose an element
+          to add it, then edit its fields below.
         </p>
-      ) : (
-        <ol className="structured-block-list" ref={blockListRef}>
-          {blocks.map((block, index) => (
-            <li className="structured-block-card" key={index}>
-              <div className="structured-block-toolbar">
-                <span className="structured-block-number">{String(index + 1).padStart(2, "0")}</span>
-                <span className="structured-semantic-tag">{semanticLabel(block)}</span>
-                <label className="structured-type-select">
-                  Element
-                  <select
-                    value={block.type}
-                    onChange={(event) =>
-                      changeBlockType(index, event.target.value as BlockType)
-                    }
-                  >
-                    <option value="heading">Heading</option>
-                    <option value="paragraph">Paragraph</option>
-                    <option value="link">Link</option>
-                    <option value="list">List</option>
-                    <option value="quote">Quote</option>
-                    <option value="image">Image</option>
-                    <option value="markdown">Markdown / embed</option>
-                  </select>
-                </label>
-                {block.type === "heading" && (
-                  <label className="structured-type-select">
-                    Heading level
-                    <select
-                      value={block.level}
-                      onChange={(event) =>
-                        updateBlock(index, {
-                          ...block,
-                          level: Number(event.target.value) as HeadingLevel,
-                        })
-                      }
-                    >
-                      {[1, 2, 3, 4, 5, 6].map((level) => (
-                        <option key={level} value={level}>
-                          H{level}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                {block.type === "list" && (
-                  <label className="structured-type-select">
-                    List style
-                    <select
-                      value={block.ordered ? "ordered" : "unordered"}
-                      onChange={(event) =>
-                        updateBlock(index, {
-                          ...block,
-                          ordered: event.target.value === "ordered",
-                        })
-                      }
-                    >
-                      <option value="unordered">Bulleted</option>
-                      <option value="ordered">Numbered</option>
-                    </select>
-                  </label>
-                )}
-                <div className="structured-block-actions">
-                  <button
-                    type="button"
-                    aria-label={`Move block ${index + 1} up`}
-                    disabled={index === 0}
-                    onClick={() => moveBlock(index, -1)}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Move block ${index + 1} down`}
-                    disabled={index === blocks.length - 1}
-                    onClick={() => moveBlock(index, 1)}
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Remove block ${index + 1}`}
-                    onClick={() => commit(blocks.filter((_, position) => position !== index))}
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
+        <div className="structured-editor-heading">
+          <label className="structured-add-block">
+            Position
+            <select
+              aria-label="Block insertion position"
+              value={insertPosition}
+              onChange={(event) =>
+                setInsertPosition(event.target.value as InsertPosition)
+              }
+            >
+              <option value="start">Start of article</option>
+              {blocks.map((block, index) => (
+                <option key={index} value={`after:${index}`}>
+                  After block {String(index + 1).padStart(2, "0")} — {semanticLabel(block)}
+                </option>
+              ))}
+              <option value="end">End of article</option>
+            </select>
+          </label>
+          <label className="structured-add-block">
+            Add a block
+            <select
+              value=""
+              onChange={(event) => {
+                const type = event.target.value as BlockType;
+                if (!type) return;
+                addBlock(type);
+              }}
+            >
+              <option value="">Choose element…</option>
+              <option value="heading">Heading</option>
+              <option value="paragraph">Paragraph</option>
+              <option value="link">Link</option>
+              <option value="list">Bulleted list</option>
+              <option value="quote">Quote</option>
+              <option value="image">Image</option>
+              <option value="video">Video embed</option>
+              <option value="markdown">Markdown / embed</option>
+            </select>
+          </label>
+        </div>
 
-              {block.type === "heading" && (
-                <textarea
-                  aria-label={`Heading H${block.level} text`}
-                  rows={2}
-                  placeholder={`Write the H${block.level} heading here…`}
-                  value={block.text}
-                  onChange={(event) =>
-                    updateBlock(index, { ...block, text: event.target.value })
-                  }
-                />
-              )}
-              {block.type === "paragraph" && (
-                <textarea
-                  aria-label="Paragraph text"
-                  rows={4}
-                  placeholder="Write one focused paragraph (about 2–4 sentences)…"
-                  value={block.text}
-                  onChange={(event) =>
-                    updateBlock(index, { ...block, text: event.target.value })
-                  }
-                />
-              )}
-              {block.type === "link" && (
-                <div className="structured-link-fields">
-                  <input
-                    aria-label="Link text"
-                    placeholder="Descriptive link text"
+        {blocks.length === 0 ? (
+          <p className="structured-editor-empty">
+            No content blocks yet. Choose an element above to begin writing.
+          </p>
+        ) : (
+          <ol className="structured-block-list" ref={blockListRef}>
+            {blocks.map((block, index) => (
+              <li className="structured-block-card" key={block.id}>
+                <div className="structured-block-toolbar">
+                  <span className="structured-block-number">{String(index + 1).padStart(2, "0")}</span>
+                  <span className="structured-semantic-tag">{semanticLabel(block)}</span>
+                  <label className="structured-type-select">
+                    Element
+                    <select
+                      value={block.type}
+                      disabled={uploadingImageId === block.id}
+                      onChange={(event) =>
+                        changeBlockType(index, event.target.value as BlockType)
+                      }
+                    >
+                      <option value="heading">Heading</option>
+                      <option value="paragraph">Paragraph</option>
+                      <option value="link">Link</option>
+                      <option value="list">List</option>
+                      <option value="quote">Quote</option>
+                      <option value="image">Image</option>
+                      <option value="video">Video embed</option>
+                      <option value="markdown">Markdown / embed</option>
+                    </select>
+                  </label>
+                  {block.type === "heading" && (
+                    <label className="structured-type-select">
+                      Heading level
+                      <select
+                        value={block.level}
+                        onChange={(event) =>
+                          updateBlock(index, {
+                            ...block,
+                            level: Number(event.target.value) as HeadingLevel,
+                          })
+                        }
+                      >
+                        {[1, 2, 3, 4, 5, 6].map((level) => (
+                          <option key={level} value={level}>
+                            H{level}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {block.type === "list" && (
+                    <label className="structured-type-select">
+                      List style
+                      <select
+                        value={block.ordered ? "ordered" : "unordered"}
+                        onChange={(event) =>
+                          updateBlock(index, {
+                            ...block,
+                            ordered: event.target.value === "ordered",
+                          })
+                        }
+                      >
+                        <option value="unordered">Bulleted</option>
+                        <option value="ordered">Numbered</option>
+                      </select>
+                    </label>
+                  )}
+                  <div className="structured-block-actions">
+                    <button
+                      type="button"
+                      aria-label={`Move block ${index + 1} up`}
+                      disabled={index === 0}
+                      onClick={() => moveBlock(index, -1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Move block ${index + 1} down`}
+                      disabled={index === blocks.length - 1}
+                      onClick={() => moveBlock(index, 1)}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove block ${index + 1}`}
+                      disabled={uploadingImageId === block.id}
+                      onClick={() => commit(blocks.filter((_, position) => position !== index))}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+
+                {block.type === "heading" && (
+                  <textarea
+                    aria-label={`Heading H${block.level} text`}
+                    rows={2}
+                    placeholder={`Write the H${block.level} heading here…`}
                     value={block.text}
                     onChange={(event) =>
                       updateBlock(index, { ...block, text: event.target.value })
                     }
                   />
-                  <input
-                    aria-label="Link destination"
-                    placeholder="https://example.com or /articles/your-post"
-                    value={block.url}
+                )}
+                {block.type === "paragraph" && (
+                  <textarea
+                    aria-label="Paragraph text"
+                    rows={4}
+                    placeholder="Write one focused paragraph (about 2–4 sentences)…"
+                    value={block.text}
                     onChange={(event) =>
-                      updateBlock(index, { ...block, url: event.target.value })
+                      updateBlock(index, { ...block, text: event.target.value })
                     }
                   />
-                </div>
-              )}
-              {block.type === "list" && (
-                <textarea
-                  aria-label={block.ordered ? "Numbered list items" : "Bulleted list items"}
-                  rows={Math.max(3, block.items.length)}
-                  placeholder="Write one list item per line…"
-                  value={block.items.join("\n")}
-                  onChange={(event) =>
-                    updateBlock(index, {
-                      ...block,
-                      items: event.target.value.split(/\r?\n/),
-                    })
-                  }
-                />
-              )}
-              {block.type === "quote" && (
-                <textarea
-                  aria-label="Quote text"
-                  rows={3}
-                  placeholder="Write the quotation or pull quote…"
-                  value={block.text}
-                  onChange={(event) =>
-                    updateBlock(index, { ...block, text: event.target.value })
-                  }
-                />
-              )}
-              {block.type === "image" && (
-                <div className="structured-link-fields">
-                  <input
-                    aria-label="Image URL"
-                    placeholder="/blog-media/image.jpg"
-                    value={block.url}
+                )}
+                {block.type === "link" && (
+                  <div className="structured-link-fields">
+                    <input
+                      aria-label="Link text"
+                      placeholder="Descriptive link text"
+                      value={block.text}
+                      onChange={(event) =>
+                        updateBlock(index, { ...block, text: event.target.value })
+                      }
+                    />
+                    <input
+                      aria-label="Link destination"
+                      placeholder="https://example.com or /articles/your-post"
+                      value={block.url}
+                      onChange={(event) =>
+                        updateBlock(index, { ...block, url: event.target.value })
+                      }
+                    />
+                  </div>
+                )}
+                {block.type === "list" && (
+                  <textarea
+                    aria-label={block.ordered ? "Numbered list items" : "Bulleted list items"}
+                    rows={Math.max(3, block.items.length)}
+                    placeholder="Write one list item per line…"
+                    value={block.items.join("\n")}
                     onChange={(event) =>
-                      updateBlock(index, { ...block, url: event.target.value })
+                      updateBlock(index, {
+                        ...block,
+                        items: event.target.value.split(/\r?\n/),
+                      })
                     }
                   />
-                  <input
-                    aria-label="Image alt text"
-                    placeholder="Describe the image for screen readers"
-                    value={block.alt}
+                )}
+                {block.type === "quote" && (
+                  <textarea
+                    aria-label="Quote text"
+                    rows={3}
+                    placeholder="Write the quotation or pull quote…"
+                    value={block.text}
                     onChange={(event) =>
-                      updateBlock(index, { ...block, alt: event.target.value })
+                      updateBlock(index, { ...block, text: event.target.value })
                     }
                   />
-                  <input
-                    aria-label="Image caption"
-                    placeholder="Optional caption or dimensions=1200x630"
-                    value={block.title}
+                )}
+                {block.type === "image" && (
+                  <div className="structured-image-fields">
+                    <div className="structured-link-fields">
+                      <input
+                        aria-label="Image URL"
+                        placeholder="/blog-media/image.jpg"
+                        value={block.url}
+                        onChange={(event) =>
+                          updateBlock(index, { ...block, url: event.target.value })
+                        }
+                      />
+                      <input
+                        aria-label="Image alt text"
+                        placeholder="Describe the image for screen readers"
+                        value={block.alt}
+                        onChange={(event) =>
+                          updateBlock(index, { ...block, alt: event.target.value })
+                        }
+                      />
+                      <input
+                        aria-label="Image caption"
+                        placeholder="Optional caption or dimensions=1200x630"
+                        value={block.title}
+                        onChange={(event) =>
+                          updateBlock(index, { ...block, title: event.target.value })
+                        }
+                      />
+                    </div>
+                    <label className="structured-image-upload">
+                      Upload image
+                      <input
+                        ref={(input) => {
+                          if (input) imageFileInputsRef.current.set(block.id, input);
+                          else imageFileInputsRef.current.delete(block.id);
+                        }}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        disabled={uploadingImageId !== null}
+                        aria-label={`Choose image file for block ${index + 1}`}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (!file) return;
+                          setSelectedImageFiles((current) => ({
+                            ...current,
+                            [block.id]: file,
+                          }));
+                          setImageUploadError(block.id, null);
+                        }}
+                      />
+                    </label>
+                    {selectedImageFiles[block.id] && (
+                      <span className="media-help">
+                        Selected: {selectedImageFiles[block.id]?.name}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="kb-chip"
+                      aria-label={`Upload image for block ${index + 1}`}
+                      disabled={
+                        uploadingImageId !== null ||
+                        !selectedImageFiles[block.id] ||
+                        !block.alt.trim()
+                      }
+                      onClick={() => void uploadImageBlock(block.id)}
+                    >
+                      {uploadingImageId === block.id ? "Uploading…" : "Upload & insert image"}
+                    </button>
+                    <span className="media-help">JPEG, PNG, WebP, or GIF; max 8 MB.</span>
+                    {imageUploadErrors[block.id] && (
+                      <p className="structured-image-error" role="alert">
+                        {imageUploadErrors[block.id]}
+                      </p>
+                    )}
+                  </div>
+                )}
+                {block.type === "video" && (
+                  <div className="structured-link-fields">
+                    <input
+                      type="url"
+                      aria-label="Video URL"
+                      placeholder="https://youtu.be/… or https://vimeo.com/…"
+                      value={block.url}
+                      onChange={(event) =>
+                        updateBlock(index, { ...block, url: event.target.value })
+                      }
+                    />
+                    <input
+                      aria-label="Video title"
+                      maxLength={160}
+                      placeholder="Video title (optional)"
+                      value={block.title}
+                      onChange={(event) =>
+                        updateBlock(index, { ...block, title: event.target.value })
+                      }
+                    />
+                    {block.url.trim() && !getVideoEmbedUrl(block.url) && (
+                      <p className="structured-image-error" role="alert">
+                        Enter a valid YouTube or Vimeo URL.
+                      </p>
+                    )}
+                  </div>
+                )}
+                {block.type === "markdown" && (
+                  <textarea
+                    aria-label="Markdown or embed source"
+                    rows={5}
+                    placeholder="Paste an infographic, video, callout, or other Markdown block…"
+                    value={block.source}
                     onChange={(event) =>
-                      updateBlock(index, { ...block, title: event.target.value })
+                      updateBlock(index, { ...block, source: event.target.value })
                     }
                   />
-                </div>
-              )}
-              {block.type === "markdown" && (
-                <textarea
-                  aria-label="Markdown or embed source"
-                  rows={5}
-                  placeholder="Paste an infographic, video, callout, or other Markdown block…"
-                  value={block.source}
-                  onChange={(event) =>
-                    updateBlock(index, { ...block, source: event.target.value })
-                  }
-                />
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </details>
   );
 }

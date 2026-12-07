@@ -321,7 +321,6 @@ function getUploadedFontFaceCss(content: string): string {
 
 export function ArticleMarkdown({ content }: { content: string }) {
   const fontFaceCss = getUploadedFontFaceCss(content);
-  let renderedImageCount = 0;
   return (
     <>
       {fontFaceCss && <style>{fontFaceCss}</style>}
@@ -387,8 +386,36 @@ export function ArticleMarkdown({ content }: { content: string }) {
             const id = headingToId(extractNodeText(children));
             return <h3 id={id}>{children}</h3>;
           },
+          p({ children, node }) {
+            const paragraphChildren = React.Children.toArray(children);
+            const imageIndexes = new Set(
+              node?.children.flatMap((child, index) =>
+                child.type === "element" && child.tagName === "img" ? [index] : [],
+              ),
+            );
+            if (
+              imageIndexes.size === 0 &&
+              !paragraphChildren.some(
+                (child) => React.isValidElement(child) && child.type === "figure",
+              )
+            ) {
+              return <p>{children}</p>;
+            }
+            return (
+              <>
+                {paragraphChildren.map((child, index) => {
+                  if (
+                    imageIndexes.has(index) ||
+                    (React.isValidElement(child) && child.type === "figure")
+                  ) {
+                    return child;
+                  }
+                  return <p key={`image-paragraph-${index}`}>{child}</p>;
+                })}
+              </>
+            );
+          },
           img({ src, alt, title }) {
-            const isFirstImage = renderedImageCount++ === 0;
             const dimensions = title?.match(/^dimensions=(\d+)x(\d+)$/);
             const parsedWidth = Number(dimensions?.[1]);
             const parsedHeight = Number(dimensions?.[2]);
@@ -407,7 +434,7 @@ export function ArticleMarkdown({ content }: { content: string }) {
                   alt={alt ?? ""}
                   width={width}
                   height={height}
-                  loading={isFirstImage ? "eager" : "lazy"}
+                  loading="lazy"
                   decoding="async"
                 />
                 {title && !dimensions && <figcaption>{title}</figcaption>}
