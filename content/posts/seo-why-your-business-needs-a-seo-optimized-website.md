@@ -25,9 +25,9 @@ Anyone with no prior relevant SEO knowledge can read it! It is that easy.
 
 ## Key takeaways
 
-- [Write: One complete, useful takeaway.]
-- [Write: One complete, useful takeaway.]
-- [Write: One complete, useful takeaway.]
+- A SEO Optimized website ranks better on Google and so, your prospective customers can find you much easier.
+- SEO Works by aligning your site to what Search Engines(Google, Bing, etc.) reward: Relevant Content, Technical Health & Site Authority.
+- Unlike Paid search ads, your Visibility does not go away after you stop paying.
 
 ## [Write: First standalone H2 section]
 
