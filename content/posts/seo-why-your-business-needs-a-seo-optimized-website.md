@@ -41,13 +41,13 @@ A SEO Optimized website means a website built to make sure that Search engines c
 
 ![Image depicting the "The Three pillars search engines reward" ](/blog-media/7dc92ead-de7b-4f2d-b57a-4bac657b8b89.webp "dimensions=1376x768")
 
-[Write: Develop the next idea. Add a practical example, evidence, or steps the reader can apply.]
+## Why Visibility is the whole game
 
-[Add: A relevant visual, example, or source here when it helps explain the section. Include descriptive alt text or a caption.]
+Here's an uncomfortable truth: Research published by Ahrefs on October 22, 2025 found that approximately 97% of google search clicks go to results on the first page. This means that if you're in page 2 or 3 or more, your chances of attracting organic traffic becomes significantly lower.
 
-## Conclusion
+![Edelweiss Bakery Case study](/blog-media/5a0f54c1-b096-489e-9a8f-9e742e914093.webp "dimensions=1376x768")
 
-[Write: In 80–150 words, restate the promise, summarize the transformation, and give the reader one clear next step. Introduce nothing new.]
+For a detailed Case Study, please click [:text[here]{font="system" size="18" color="#1d4ed8" weight="400" italic="false"}](https://www.semrush.com/blog/seo-case-study-bakery/).
 
 ## Related links
 
