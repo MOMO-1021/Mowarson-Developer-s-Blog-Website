@@ -29,17 +29,17 @@ Anyone with no prior relevant SEO knowledge can read it! It is that easy.
 - SEO Works by aligning your site to what Search Engines(Google, Bing, etc.) reward: Relevant Content, Technical Health & Site Authority.
 - Unlike Paid search ads, your Visibility does not go away after you stop paying.
 
-## [Write: First standalone H2 section]
+## What a "SEO Optimized Website" basically means
 
-[Write: Explain one main idea in focused 2–4 sentence paragraphs. Add a concrete example, source, or evidence for important claims.]
+A SEO Optimized website means a website built to make sure that Search engines can easily understand, index and rank it for the keywords your customers search.
 
-### [Write: Optional H3 subsection]
+### The Three pillars search engines reward
 
-[Write: Use this only if the H2 section needs a clear subtopic.]
+- Content Relevance : Pages that genuinely answer the searcher's question.
+- Technical Health : Fast Load times, mobile-friendliness & Clean Structure.
+- Authority : Other Reputable Sites linking to yours.
 
-[Add: A relevant visual, example, or source here when it helps explain the section. Include descriptive alt text or a caption.]
-
-## [Write: Next H2 section]
+![Image depicting the "The Three pillars search engines reward" ](/blog-media/7dc92ead-de7b-4f2d-b57a-4bac657b8b89.webp "dimensions=1376x768")
 
 [Write: Develop the next idea. Add a practical example, evidence, or steps the reader can apply.]
 
