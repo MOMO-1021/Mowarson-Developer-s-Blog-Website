@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { createGlossarySlug } from "@/lib/glossary-slug";
 
 interface GlossaryDraft {
   slug: string;
@@ -21,16 +22,6 @@ const emptyGlossaryDraft = (): GlossaryDraft => ({
   body: "",
   draft: true,
 });
-
-function slugFromTerm(term: string): string {
-  return term
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 80);
-}
 
 export function AdminGlossary() {
   const [terms, setTerms] = useState<AdminGlossaryTerm[]>([]);
@@ -116,7 +107,11 @@ export function AdminGlossary() {
   }
 
   async function deleteTerm(term: AdminGlossaryTerm) {
-    if (!window.confirm(`Permanently delete "${term.term}" from the glossary?`)) {
+    if (
+      !window.confirm(
+        `Permanently delete "${term.term}" from the glossary? Any article links to this term will stop working.`,
+      )
+    ) {
       return;
     }
 
@@ -201,7 +196,7 @@ export function AdminGlossary() {
                   setForm((current) => ({
                     ...current,
                     term,
-                    ...(!editing ? { slug: slugFromTerm(term) } : {}),
+                    ...(!editing ? { slug: createGlossarySlug(term) } : {}),
                   }));
                 }}
               />

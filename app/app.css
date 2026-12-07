@@ -55,6 +55,11 @@
   cursor: pointer;
 }
 
+.structured-inline-link-editor button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
 .admin-main {
   width: min(1000px, calc(100% - 40px));
   margin: 0 auto;
@@ -1480,6 +1485,37 @@
   border: 1px solid #dfe8f5;
   border-radius: 12px;
   background: linear-gradient(145deg, #fff, #f7faff);
+}
+
+.text-style-preview-disclosure {
+  min-width: 0;
+}
+
+.text-style-preview-disclosure > summary {
+  width: fit-content;
+  color: #2563eb;
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 650;
+  list-style: none;
+}
+
+.text-style-preview-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.text-style-preview-disclosure > summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 6px;
+}
+
+.text-style-preview-disclosure[open] > summary::before {
+  content: "▾";
+}
+
+.text-style-preview-disclosure[open] .text-style-preview {
+  margin-top: 8px;
 }
 
 .text-style-preview-heading {
@@ -2914,6 +2950,65 @@
   width: 100%;
 }
 
+.structured-glossary-toggle {
+  display: inline-flex !important;
+  width: 100%;
+  align-items: center;
+  gap: 7px !important;
+  color: #334155 !important;
+  font-size: 0.8rem !important;
+  font-weight: 650;
+}
+
+.structured-glossary-fields {
+  display: grid;
+  width: 100%;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #dfe6ef;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+
+.structured-glossary-fields > p {
+  margin: 0;
+  color: #475569;
+  font-size: 0.8rem;
+}
+
+.structured-glossary-fields > label {
+  display: grid;
+  gap: 4px;
+  color: #475569;
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.structured-glossary-fields textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px;
+  border: 1px solid #dfe6ef;
+  border-radius: 7px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.structured-glossary-fields textarea:focus {
+  border-color: #93b4fb;
+  outline: 0;
+  box-shadow: 0 0 0 3px #2563eb14;
+}
+
+.structured-inline-formatting-success {
+  color: #166534;
+  font-size: 0.76rem;
+}
+
 .structured-inline-link-editor label {
   display: grid;
   gap: 4px;
@@ -2971,6 +3066,14 @@
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 9px;
+}
+
+.structured-element-select {
+  margin-left: auto;
+}
+
+.structured-block-toolbar > .structured-block-actions {
+  margin-left: 0;
 }
 
 .structured-block-number {

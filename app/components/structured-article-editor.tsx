@@ -8,6 +8,7 @@ import {
   getArticleFontStack,
 } from "@/lib/article-text-styles";
 import type { PostFormat } from "@/lib/blog-taxonomy";
+import { createGlossarySlug } from "@/lib/glossary-slug";
 import { InfographicEditor } from "./infographic-editor";
 
 type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
@@ -136,6 +137,12 @@ function InlineTextStyleControls({
 }) {
   const [linkEditorOpen, setLinkEditorOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
+  const [createGlossaryEntry, setCreateGlossaryEntry] = useState(false);
+  const [glossaryDescription, setGlossaryDescription] = useState("");
+  const [glossaryDefinition, setGlossaryDefinition] = useState("");
+  const [savingGlossaryEntry, setSavingGlossaryEntry] = useState(false);
+  const [glossaryError, setGlossaryError] = useState("");
+  const [glossaryMessage, setGlossaryMessage] = useState("");
   const [fontFace, setFontFace] = useState("system");
   const [customFontName, setCustomFontName] = useState("");
   const [fontName, setFontName] = useState("");
@@ -213,6 +220,109 @@ function InlineTextStyleControls({
     return `font="${fontValue}"${fontAttributes} size="${size}" color="${color}" weight="${weight}" italic="${italic}"${backgroundAttributes}`;
   }
 
+  async function applyLink() {
+    const attributes = getStyleAttributes();
+    if (!attributes) return;
+
+    if (!createGlossaryEntry) {
+      setGlossaryError("");
+      setGlossaryMessage("");
+      onApplyLink({ url: linkUrl, attributes });
+      return;
+    }
+
+    const term = selectedText.trim();
+    if (!term) {
+      setGlossaryError("Select the technical term in the text before creating its glossary page.");
+      return;
+    }
+    if (term.length > 100) {
+      setGlossaryError("Keep glossary terms to 100 characters or fewer.");
+      return;
+    }
+    if (/\r?\n/.test(term)) {
+      setGlossaryError("Select a single-line phrase for the glossary term.");
+      return;
+    }
+
+    const slug = createGlossarySlug(term);
+    if (!slug) {
+      setGlossaryError("This selection cannot be used to create a glossary URL.");
+      return;
+    }
+
+    setSavingGlossaryEntry(true);
+    setGlossaryError("");
+    setGlossaryMessage("");
+    try {
+      const listResponse = await fetch("/api/admin/glossary", { cache: "no-store" });
+      const listResult = await listResponse.json();
+      if (!listResponse.ok) {
+        throw new Error(listResult.error || "Could not check existing glossary terms.");
+      }
+
+      const existingTerm = Array.isArray(listResult.terms)
+        ? listResult.terms.find(
+            (entry: { slug?: unknown }) => entry.slug === slug,
+          )
+        : undefined;
+      if (existingTerm) {
+        if (
+          typeof existingTerm.term !== "string" ||
+          existingTerm.term.trim().toLocaleLowerCase() !== term.toLocaleLowerCase()
+        ) {
+          throw new Error(
+            `The glossary URL "/glossary/${slug}" is already used by another term.`,
+          );
+        }
+        if (existingTerm.draft === true) {
+          throw new Error(
+            "This glossary term is still a draft. Publish it in the Glossary admin tab before linking to it.",
+          );
+        }
+        setLinkUrl(`/glossary/${slug}`);
+        setGlossaryMessage("Linked the selection to its existing glossary page.");
+        onApplyLink({ url: `/glossary/${slug}`, attributes });
+        return;
+      }
+
+      if (!glossaryDescription.trim()) {
+        throw new Error("Add a short definition before creating this glossary page.");
+      }
+      if (!glossaryDefinition.trim()) {
+        throw new Error("Add the full definition before creating this glossary page.");
+      }
+
+      const response = await fetch("/api/admin/glossary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug,
+          term,
+          description: glossaryDescription,
+          body: glossaryDefinition,
+          draft: false,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "The glossary page could not be created.");
+      }
+
+      setLinkUrl(`/glossary/${slug}`);
+      setGlossaryMessage("Glossary page created and selected text linked to it.");
+      setGlossaryDescription("");
+      setGlossaryDefinition("");
+      onApplyLink({ url: `/glossary/${slug}`, attributes });
+    } catch (cause) {
+      setGlossaryError(
+        cause instanceof Error ? cause.message : "The glossary page could not be created.",
+      );
+    } finally {
+      setSavingGlossaryEntry(false);
+    }
+  }
+
   async function uploadFont() {
     if (!fontFile || !fontName.trim()) {
       setFontUploadError("Enter a font name and choose a font file.");
@@ -258,8 +368,13 @@ function InlineTextStyleControls({
             type="button"
             aria-label="Create link for selected text"
             title="Create link"
+            aria-expanded={linkEditorOpen}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setLinkEditorOpen((open) => !open)}
+            onClick={() => {
+              setLinkEditorOpen((open) => !open);
+              setGlossaryError("");
+              setGlossaryMessage("");
+            }}
           >
             Link
           </button>
@@ -421,41 +536,99 @@ function InlineTextStyleControls({
       </div>
       {allowLink && linkEditorOpen && (
         <div className="structured-inline-link-editor">
-          <label>
-            Link destination
+          <label className="structured-glossary-toggle">
             <input
-              type="text"
-              value={linkUrl}
-              placeholder="https://example.com or /articles/your-post"
-              onChange={(event) => setLinkUrl(event.target.value)}
+              type="checkbox"
+              checked={createGlossaryEntry}
+              onChange={(event) => {
+                setCreateGlossaryEntry(event.target.checked);
+                setGlossaryError("");
+                setGlossaryMessage("");
+              }}
             />
+            Create or link a glossary page for this selection
           </label>
+          {createGlossaryEntry ? (
+            <div className="structured-glossary-fields">
+              <p>
+                Selected term: <strong>{selectedText || "Select a phrase in the text first."}</strong>
+              </p>
+              <label>
+                Short definition
+                <textarea
+                  maxLength={300}
+                  rows={2}
+                  value={glossaryDescription}
+                  onChange={(event) => setGlossaryDescription(event.target.value)}
+                  placeholder="A concise, plain-language meaning."
+                />
+              </label>
+              <label>
+                Full definition (Markdown supported)
+                <textarea
+                  maxLength={50000}
+                  rows={5}
+                  value={glossaryDefinition}
+                  onChange={(event) => setGlossaryDefinition(event.target.value)}
+                  placeholder="Explain the term in more detail."
+                />
+              </label>
+              <span className="structured-inline-formatting-help">
+                If this term already exists, it will link to the published glossary page.
+              </span>
+            </div>
+          ) : (
+            <label>
+              Link destination
+              <input
+                type="text"
+                value={linkUrl}
+                placeholder="https://example.com or /articles/your-post"
+                onChange={(event) => setLinkUrl(event.target.value)}
+              />
+            </label>
+          )}
           <button
             type="button"
+            disabled={savingGlossaryEntry}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              const attributes = getStyleAttributes();
-              if (attributes) onApplyLink({ url: linkUrl, attributes });
-            }}
+            onClick={() => void applyLink()}
           >
-            Add link with current style
+            {savingGlossaryEntry
+              ? "Saving glossary page…"
+              : createGlossaryEntry
+                ? "Create glossary page and link"
+                : "Add link with current style"}
           </button>
+          {glossaryError && (
+            <span className="structured-inline-formatting-message" role="alert">
+              {glossaryError}
+            </span>
+          )}
+          {glossaryMessage && (
+            <span className="structured-inline-formatting-success" role="status">
+              {glossaryMessage}
+            </span>
+          )}
         </div>
       )}
-      <div className="text-style-preview" aria-live="polite">
-        <div className="text-style-preview-heading">
-          <div>
-            <strong>Live style preview</strong>
-            <span>Select text and adjust these options before applying.</span>
+      <details className="text-style-preview-disclosure">
+        <summary>Show live style preview</summary>
+        <div className="text-style-preview" aria-live="polite">
+          <div className="text-style-preview-heading">
+            <div>
+              <strong>Live style preview</strong>
+              <span>Select text and adjust these options before applying.</span>
+            </div>
+            <span className="text-style-preview-size">{size}px</span>
           </div>
-          <span className="text-style-preview-size">{size}px</span>
+          <div className="text-style-preview-swatch">
+            <span style={previewStyle}>
+              {selectedText || "Your selected phrase will preview here."}
+            </span>
+          </div>
         </div>
-        <div className="text-style-preview-swatch">
-          <span style={previewStyle}>
-            {selectedText || "Your selected phrase will preview here."}
-          </span>
-        </div>
-      </div>
+      </details>
       {fontUploadError ? (
         <span className="structured-inline-formatting-message" role="alert">
           {fontUploadError}
@@ -1416,7 +1589,7 @@ export function StructuredArticleEditor({
                   <span className="structured-block-number">{String(index + 1).padStart(2, "0")}</span>
                   <span className="structured-semantic-tag">{semanticLabel(block)}</span>
                   {block.type !== "group" && (
-                    <label className="structured-type-select">
+                    <label className="structured-type-select structured-element-select">
                       Element
                       <select
                         value={block.type}
