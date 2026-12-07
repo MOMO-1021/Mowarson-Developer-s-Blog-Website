@@ -8,6 +8,10 @@ import { ArticleShare } from "@/app/components/article-share";
 import { SiteFooter } from "@/app/components/site-footer";
 import { SiteHeader } from "@/app/components/site-header";
 import {
+  extractReferencedGlossarySlugs,
+  getPublishedGlossaryTerms,
+} from "@/lib/glossary";
+import {
   CATEGORY_META,
   FORMAT_LABELS,
   extractHeadings,
@@ -68,7 +72,14 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     notFound();
   }
 
-  const allPosts = await getPublishedPosts();
+  const [allPosts, glossaryTerms] = await Promise.all([
+    getPublishedPosts(),
+    getPublishedGlossaryTerms(),
+  ]);
+  const referencedSlugs = new Set(extractReferencedGlossarySlugs(post.body));
+  const mentionedTerms = glossaryTerms.filter((term) =>
+    referencedSlugs.has(term.slug),
+  );
   const seriesPosts = post.series
     ? allPosts
         .filter((p) => p.series === post.series)
@@ -94,7 +105,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(createArticleSchema(post)),
+          __html: JSON.stringify(createArticleSchema(post, mentionedTerms)),
         }}
       />
       <SiteHeader />

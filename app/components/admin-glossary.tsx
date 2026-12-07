@@ -106,7 +106,7 @@ export function AdminGlossary() {
     }
   }
 
-  async function deleteTerm(term: AdminGlossaryTerm) {
+  async function deleteTerm(term: Pick<AdminGlossaryTerm, "slug" | "term">) {
     if (
       !window.confirm(
         `Permanently delete "${term.term}" from the glossary? Any article links to this term will stop working.`,
@@ -260,14 +260,24 @@ export function AdminGlossary() {
               {saving ? "Saving…" : form.draft ? "Save draft" : "Publish term"}
             </button>
             {editing && (
-              <button
-                className="text-button"
-                type="button"
-                disabled={saving}
-                onClick={() => void copyTermLink(form.slug)}
-              >
-                Copy article link
-              </button>
+              <>
+                <button
+                  className="text-button"
+                  type="button"
+                  disabled={saving || deletingSlug === form.slug}
+                  onClick={() => void copyTermLink(form.slug)}
+                >
+                  Copy article link
+                </button>
+                <button
+                  className="text-button glossary-delete-button"
+                  type="button"
+                  disabled={saving || deletingSlug === form.slug}
+                  onClick={() => void deleteTerm({ slug: form.slug, term: form.term })}
+                >
+                  {deletingSlug === form.slug ? "Deleting…" : "Delete term"}
+                </button>
+              </>
             )}
           </div>
         </form>
@@ -309,6 +319,7 @@ export function AdminGlossary() {
                   <button
                     className="text-button glossary-delete-button"
                     type="button"
+                    aria-label={`Delete ${term.term}`}
                     disabled={deletingSlug === term.slug}
                     onClick={() => void deleteTerm(term)}
                   >

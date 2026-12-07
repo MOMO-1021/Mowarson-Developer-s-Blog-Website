@@ -112,3 +112,14 @@ export async function getPublishedGlossaryTerm(
     throw error;
   }
 }
+
+export function extractReferencedGlossarySlugs(markdown: string): string[] {
+  const slugs = new Set<string>();
+  const pattern =
+    /\]\((?:https?:\/\/[^)\s]+)?\/glossary\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:[?#][^)\s]*)?\)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(markdown)) !== null) {
+    slugs.add(match[1].toLowerCase());
+  }
+  return Array.from(slugs);
+}

@@ -74,6 +74,7 @@ export function createGlossaryIndexSchema(terms: GlossaryTerm[]) {
     description:
       "Plain-language definitions for technical and SEO terms used in the Mowarson Developer Journal.",
     url: glossaryUrl(),
+    publisher: brandSchema(),
     hasDefinedTerm: terms.map((term) => ({
       "@type": "DefinedTerm",
       "@id": `${glossaryUrl(term.slug)}#term`,
@@ -137,7 +138,10 @@ export function createBlogSchema(posts: BlogPost[]) {
   };
 }
 
-export function createArticleSchema(post: BlogPost) {
+export function createArticleSchema(
+  post: BlogPost,
+  mentionedTerms: GlossaryTerm[] = [],
+) {
   const url = articleUrl(post.slug);
 
   return {
@@ -168,5 +172,22 @@ export function createArticleSchema(post: BlogPost) {
     articleSection: CATEGORY_META[post.category].label,
     timeRequired: `PT${post.readingTime}M`,
     wordCount: articleWordCount(post),
+    ...(mentionedTerms.length > 0
+      ? {
+          mentions: mentionedTerms.map((term) => ({
+            "@type": "DefinedTerm",
+            "@id": `${glossaryUrl(term.slug)}#term`,
+            name: term.term,
+            description: term.description,
+            url: glossaryUrl(term.slug),
+            inDefinedTermSet: {
+              "@type": "DefinedTermSet",
+              "@id": `${glossaryUrl()}#defined-terms`,
+              name: "Technical Glossary",
+              url: glossaryUrl(),
+            },
+          })),
+        }
+      : {}),
   };
 }

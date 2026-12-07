@@ -10,7 +10,7 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: "*",
         allow: "/",
         // Explicitly disallow non-public areas so they never appear in sitemap.
-        disallow: ["/admin/", "/api/", "/auth/"],
+        disallow: ["/admin/", "/api/", "/auth/", "/block-editor-test/"],
       },
     ],
     sitemap: `${siteUrl}/sitemap.xml`,

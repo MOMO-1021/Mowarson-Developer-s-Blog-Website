@@ -117,6 +117,7 @@ function findTextStyleDirectiveRange(
 function InlineTextStyleControls({
   onApply,
   onApplyLink,
+  onValidateLinkSelection,
   onApplyAppearance,
   message,
   selectedText,
@@ -127,6 +128,7 @@ function InlineTextStyleControls({
 }: {
   onApply: (style: InlineTextStyle) => void;
   onApplyLink: (link: InlineLinkStyle) => void;
+  onValidateLinkSelection?: () => string | null;
   onApplyAppearance: (appearance: InlineTextAppearance) => void;
   message?: string;
   selectedText: string;
@@ -136,6 +138,7 @@ function InlineTextStyleControls({
   allowLink?: boolean;
 }) {
   const [linkEditorOpen, setLinkEditorOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [createGlossaryEntry, setCreateGlossaryEntry] = useState(false);
   const [glossaryDescription, setGlossaryDescription] = useState("");
@@ -228,6 +231,12 @@ function InlineTextStyleControls({
       setGlossaryError("");
       setGlossaryMessage("");
       onApplyLink({ url: linkUrl, attributes });
+      return;
+    }
+
+    const selectionError = onValidateLinkSelection?.();
+    if (selectionError) {
+      setGlossaryError(selectionError);
       return;
     }
 
@@ -612,23 +621,33 @@ function InlineTextStyleControls({
           )}
         </div>
       )}
-      <details className="text-style-preview-disclosure">
-        <summary>Show live style preview</summary>
-        <div className="text-style-preview" aria-live="polite">
-          <div className="text-style-preview-heading">
-            <div>
-              <strong>Live style preview</strong>
-              <span>Select text and adjust these options before applying.</span>
+      <div className="text-style-preview-disclosure">
+        <button
+          type="button"
+          className="text-style-preview-toggle"
+          aria-expanded={previewOpen}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setPreviewOpen((open) => !open)}
+        >
+          {previewOpen ? "▾ Hide live style preview" : "▸ Show live style preview"}
+        </button>
+        {previewOpen && (
+          <div className="text-style-preview" aria-live="polite">
+            <div className="text-style-preview-heading">
+              <div>
+                <strong>Live style preview</strong>
+                <span>Select text and adjust these options before applying.</span>
+              </div>
+              <span className="text-style-preview-size">{size}px</span>
             </div>
-            <span className="text-style-preview-size">{size}px</span>
+            <div className="text-style-preview-swatch">
+              <span style={previewStyle}>
+                {selectedText || "Your selected phrase will preview here."}
+              </span>
+            </div>
           </div>
-          <div className="text-style-preview-swatch">
-            <span style={previewStyle}>
-              {selectedText || "Your selected phrase will preview here."}
-            </span>
-          </div>
-        </div>
-      </details>
+        )}
+      </div>
       {fontUploadError ? (
         <span className="structured-inline-formatting-message" role="alert">
           {fontUploadError}
@@ -1140,6 +1159,21 @@ export function StructuredArticleEditor({
     }
   }
 
+  function validateInlineLinkSelection(blockId: string, value: string): string | null {
+    const textarea = textAreaRefs.current.get(blockId);
+    if (!textarea || textarea.selectionStart === textarea.selectionEnd) {
+      return "Select some text before creating a link.";
+    }
+    const selectedText = value.slice(textarea.selectionStart, textarea.selectionEnd);
+    if (/\r?\n/.test(selectedText)) {
+      return "Select a single-line phrase for the link.";
+    }
+    if (!selectedText.trim()) {
+      return "Select a technical term in the text before creating a link.";
+    }
+    return null;
+  }
+
   function applyInlineLink(
     blockId: string,
     value: string,
@@ -1190,8 +1224,32 @@ export function StructuredArticleEditor({
     const linkedText =
       `[:text[${escapedText}]{${link.attributes}}]` +
       `(${destination})`;
+    const existingDirective = findTextStyleDirectiveRange(
+      value,
+      selectionStart,
+      selectionEnd,
+    );
+    let replaceStart = selectionStart;
+    let replaceEnd = selectionEnd;
+    let replacement = linkedText;
+    let linkedStart = selectionStart;
+
+    if (existingDirective) {
+      const before = value.slice(existingDirective.contentStart, selectionStart);
+      const after = value.slice(selectionEnd, existingDirective.contentEnd);
+      const preservedBefore = before
+        ? `:text[${before}]{${existingDirective.attributes}}`
+        : "";
+      const preservedAfter = after
+        ? `:text[${after}]{${existingDirective.attributes}}`
+        : "";
+      replaceStart = existingDirective.start;
+      replaceEnd = existingDirective.end;
+      replacement = `${preservedBefore}${linkedText}${preservedAfter}`;
+      linkedStart = replaceStart + preservedBefore.length;
+    }
     const nextValue =
-      value.slice(0, selectionStart) + linkedText + value.slice(selectionEnd);
+      value.slice(0, replaceStart) + replacement + value.slice(replaceEnd);
     onValueChange(nextValue);
     setTextStyleErrors((current) => {
       const next = { ...current };
@@ -1201,8 +1259,9 @@ export function StructuredArticleEditor({
 
     requestAnimationFrame(() => {
       textarea.focus();
-      const contentStart = selectionStart + "[:text[".length;
+      const contentStart = linkedStart + "[:text[".length;
       textarea.setSelectionRange(contentStart, contentStart + escapedText.length);
+      rememberBlockSelection(blockId, nextValue, textarea);
     });
   }
 
@@ -1693,7 +1752,7 @@ export function StructuredArticleEditor({
                           <span className="structured-semantic-tag">
                             Part {childIndex + 1}
                           </span>
-                          <label className="structured-type-select">
+                          <label className="structured-type-select structured-element-select">
                             Element
                             <select
                               value={child.type}
@@ -1787,6 +1846,9 @@ export function StructuredArticleEditor({
                               onApplyLink={(link) =>
                                 applyGroupChildLink(index, childIndex, child, link)
                               }
+                              onValidateLinkSelection={() =>
+                                validateInlineLinkSelection(child.id, child.text)
+                              }
                               onApplyAppearance={(appearance) =>
                                 applyGroupChildAppearance(
                                   index,
@@ -1817,12 +1879,17 @@ export function StructuredArticleEditor({
                                   event.currentTarget,
                                 )
                               }
-                              onChange={(event) =>
+                              onChange={(event) => {
+                                rememberBlockSelection(
+                                  child.id,
+                                  event.target.value,
+                                  event.currentTarget,
+                                );
                                 updateGroupChild(index, childIndex, {
                                   ...child,
                                   text: event.target.value,
-                                })
-                              }
+                                });
+                              }}
                             />
                           </>
                         )}
@@ -1834,6 +1901,9 @@ export function StructuredArticleEditor({
                               }
                               onApplyLink={(link) =>
                                 applyGroupChildLink(index, childIndex, child, link)
+                              }
+                              onValidateLinkSelection={() =>
+                                validateInlineLinkSelection(child.id, child.text)
                               }
                               onApplyAppearance={(appearance) =>
                                 applyGroupChildAppearance(
@@ -1865,12 +1935,17 @@ export function StructuredArticleEditor({
                                   event.currentTarget,
                                 )
                               }
-                              onChange={(event) =>
+                              onChange={(event) => {
+                                rememberBlockSelection(
+                                  child.id,
+                                  event.target.value,
+                                  event.currentTarget,
+                                );
                                 updateGroupChild(index, childIndex, {
                                   ...child,
                                   text: event.target.value,
-                                })
-                              }
+                                });
+                              }}
                             />
                           </>
                         )}
@@ -1882,6 +1957,12 @@ export function StructuredArticleEditor({
                               }
                               onApplyLink={(link) =>
                                 applyGroupChildLink(index, childIndex, child, link)
+                              }
+                              onValidateLinkSelection={() =>
+                                validateInlineLinkSelection(
+                                  child.id,
+                                  child.items.join("\n"),
+                                )
                               }
                               onApplyAppearance={(appearance) =>
                                 applyGroupChildAppearance(
@@ -1913,12 +1994,17 @@ export function StructuredArticleEditor({
                                   event.currentTarget,
                                 )
                               }
-                              onChange={(event) =>
+                              onChange={(event) => {
+                                rememberBlockSelection(
+                                  child.id,
+                                  event.target.value,
+                                  event.currentTarget,
+                                );
                                 updateGroupChild(index, childIndex, {
                                   ...child,
                                   items: event.target.value.split(/\r?\n/),
-                                })
-                              }
+                                });
+                              }}
                             />
                           </>
                         )}
@@ -1930,6 +2016,9 @@ export function StructuredArticleEditor({
                               }
                               onApplyLink={(link) =>
                                 applyGroupChildLink(index, childIndex, child, link)
+                              }
+                              onValidateLinkSelection={() =>
+                                validateInlineLinkSelection(child.id, child.text)
                               }
                               onApplyAppearance={(appearance) =>
                                 applyGroupChildAppearance(
@@ -1961,12 +2050,17 @@ export function StructuredArticleEditor({
                                   event.currentTarget,
                                 )
                               }
-                              onChange={(event) =>
+                              onChange={(event) => {
+                                rememberBlockSelection(
+                                  child.id,
+                                  event.target.value,
+                                  event.currentTarget,
+                                );
                                 updateGroupChild(index, childIndex, {
                                   ...child,
                                   text: event.target.value,
-                                })
-                              }
+                                });
+                              }}
                             />
                           </>
                         )}
@@ -2148,6 +2242,9 @@ export function StructuredArticleEditor({
                           updateInlineText(index, value),
                         )
                       }
+                      onValidateLinkSelection={() =>
+                        validateInlineLinkSelection(block.id, block.text)
+                      }
                       onApplyAppearance={(appearance) =>
                         applyInlineAppearance(
                           block.id,
@@ -2174,9 +2271,14 @@ export function StructuredArticleEditor({
                       onSelect={(event) =>
                         rememberBlockSelection(block.id, block.text, event.currentTarget)
                       }
-                      onChange={(event) =>
-                        updateBlock(index, { ...block, text: event.target.value })
-                      }
+                      onChange={(event) => {
+                        rememberBlockSelection(
+                          block.id,
+                          event.target.value,
+                          event.currentTarget,
+                        );
+                        updateBlock(index, { ...block, text: event.target.value });
+                      }}
                     />
                   </>
                 )}
@@ -2192,6 +2294,9 @@ export function StructuredArticleEditor({
                         applyInlineLink(block.id, block.text, link, (value) =>
                           updateInlineText(index, value),
                         )
+                      }
+                      onValidateLinkSelection={() =>
+                        validateInlineLinkSelection(block.id, block.text)
                       }
                       onApplyAppearance={(appearance) =>
                         applyInlineAppearance(
@@ -2219,9 +2324,14 @@ export function StructuredArticleEditor({
                       onSelect={(event) =>
                         rememberBlockSelection(block.id, block.text, event.currentTarget)
                       }
-                      onChange={(event) =>
-                        updateBlock(index, { ...block, text: event.target.value })
-                      }
+                      onChange={(event) => {
+                        rememberBlockSelection(
+                          block.id,
+                          event.target.value,
+                          event.currentTarget,
+                        );
+                        updateBlock(index, { ...block, text: event.target.value });
+                      }}
                     />
                   </>
                 )}
@@ -2265,9 +2375,14 @@ export function StructuredArticleEditor({
                       onSelect={(event) =>
                         rememberBlockSelection(block.id, block.text, event.currentTarget)
                       }
-                      onChange={(event) =>
-                        updateInlineText(index, event.target.value)
-                      }
+                      onChange={(event) => {
+                        rememberBlockSelection(
+                          block.id,
+                          event.target.value,
+                          event.currentTarget,
+                        );
+                        updateInlineText(index, event.target.value);
+                      }}
                     />
                     <input
                       aria-label="Link destination"
@@ -2294,6 +2409,9 @@ export function StructuredArticleEditor({
                         applyInlineLink(block.id, block.items.join("\n"), link, (value) =>
                           updateInlineText(index, value),
                         )
+                      }
+                      onValidateLinkSelection={() =>
+                        validateInlineLinkSelection(block.id, block.items.join("\n"))
                       }
                       onApplyAppearance={(appearance) =>
                         applyInlineAppearance(
@@ -2325,12 +2443,17 @@ export function StructuredArticleEditor({
                           event.currentTarget,
                         )
                       }
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        rememberBlockSelection(
+                          block.id,
+                          event.target.value,
+                          event.currentTarget,
+                        );
                         updateBlock(index, {
                           ...block,
                           items: event.target.value.split(/\r?\n/),
-                        })
-                      }
+                        });
+                      }}
                     />
                   </>
                 )}
@@ -2346,6 +2469,9 @@ export function StructuredArticleEditor({
                         applyInlineLink(block.id, block.text, link, (value) =>
                           updateInlineText(index, value),
                         )
+                      }
+                      onValidateLinkSelection={() =>
+                        validateInlineLinkSelection(block.id, block.text)
                       }
                       onApplyAppearance={(appearance) =>
                         applyInlineAppearance(
@@ -2373,9 +2499,14 @@ export function StructuredArticleEditor({
                       onSelect={(event) =>
                         rememberBlockSelection(block.id, block.text, event.currentTarget)
                       }
-                      onChange={(event) =>
-                        updateBlock(index, { ...block, text: event.target.value })
-                      }
+                      onChange={(event) => {
+                        rememberBlockSelection(
+                          block.id,
+                          event.target.value,
+                          event.currentTarget,
+                        );
+                        updateBlock(index, { ...block, text: event.target.value });
+                      }}
                     />
                   </>
                 )}
