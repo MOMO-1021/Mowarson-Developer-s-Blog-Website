@@ -2849,6 +2849,50 @@
   gap: 5px;
 }
 
+.structured-inline-link-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.structured-inline-link-editor label {
+  display: grid;
+  gap: 4px;
+  color: #475569;
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.structured-inline-link-editor input[type="text"],
+.structured-inline-link-editor input[type="number"] {
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid #dfe6ef;
+  border-radius: 7px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+}
+
+.structured-inline-link-editor input[type="text"] {
+  width: min(320px, 72vw);
+}
+
+.structured-inline-link-editor input[type="number"] {
+  width: 88px;
+}
+
+.structured-inline-link-editor input[type="color"] {
+  width: 48px;
+  min-height: 34px;
+  padding: 3px;
+  border: 1px solid #dfe6ef;
+  border-radius: 7px;
+  background: #fff;
+}
+
 .structured-inline-formatting button {
   min-width: 34px;
   min-height: 32px;

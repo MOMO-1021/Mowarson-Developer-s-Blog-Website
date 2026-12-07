@@ -26,6 +26,7 @@ type ArticleBlock = ArticleBlockData & { id: string };
 type BlockType = ArticleBlock["type"];
 type InsertPosition = "start" | "end" | `after:${number}`;
 type InlineTextStyle = "underline" | "strikethrough" | "superscript" | "subscript";
+type InlineLinkStyle = { url: string; size: number; color: string };
 
 const inlineTextStyles: {
   value: InlineTextStyle;
@@ -40,11 +41,18 @@ const inlineTextStyles: {
 
 function InlineTextStyleControls({
   onApply,
+  onApplyLink,
   message,
 }: {
   onApply: (style: InlineTextStyle) => void;
+  onApplyLink: (link: InlineLinkStyle) => void;
   message?: string;
 }) {
+  const [linkEditorOpen, setLinkEditorOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkSize, setLinkSize] = useState(18);
+  const [linkColor, setLinkColor] = useState("#1d4ed8");
+
   return (
     <div className="structured-inline-formatting">
       <div role="group" aria-label="Inline text formatting">
@@ -60,7 +68,54 @@ function InlineTextStyleControls({
             {style.buttonText}
           </button>
         ))}
+        <button
+          type="button"
+          aria-label="Create link for selected text"
+          title="Create link"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setLinkEditorOpen((open) => !open)}
+        >
+          Link
+        </button>
       </div>
+      {linkEditorOpen && (
+        <div className="structured-inline-link-editor">
+          <label>
+            Link destination
+            <input
+              type="text"
+              value={linkUrl}
+              placeholder="https://example.com or /articles/your-post"
+              onChange={(event) => setLinkUrl(event.target.value)}
+            />
+          </label>
+          <label>
+            Link text size (px)
+            <input
+              type="number"
+              min={8}
+              max={72}
+              value={linkSize}
+              onChange={(event) => setLinkSize(Number(event.target.value))}
+            />
+          </label>
+          <label>
+            Link text color
+            <input
+              type="color"
+              value={linkColor}
+              onChange={(event) => setLinkColor(event.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onApplyLink({ url: linkUrl, size: linkSize, color: linkColor })}
+          >
+            Apply link
+          </button>
+        </div>
+      )}
       {message ? (
         <span className="structured-inline-formatting-message" role="status">
           {message}
@@ -516,6 +571,79 @@ export function StructuredArticleEditor({
     }
   }
 
+  function applyInlineLink(
+    blockId: string,
+    value: string,
+    link: InlineLinkStyle,
+    onValueChange: (value: string) => void,
+  ) {
+    const textarea = textAreaRefs.current.get(blockId);
+    if (!textarea || textarea.selectionStart === textarea.selectionEnd) {
+      setTextStyleErrors((current) => ({
+        ...current,
+        [blockId]: "Select some text before creating a link.",
+      }));
+      return;
+    }
+
+    const { selectionStart, selectionEnd } = textarea;
+    const selectedText = value.slice(selectionStart, selectionEnd);
+    if (/\r?\n/.test(selectedText)) {
+      setTextStyleErrors((current) => ({
+        ...current,
+        [blockId]: "Select a single-line phrase for the link.",
+      }));
+      return;
+    }
+
+    const destination = link.url.trim().replace(/\s/g, "%20").replace(/[()]/g, (char) =>
+      char === "(" ? "%28" : "%29",
+    );
+    const scheme = destination.match(/^([a-z][a-z\d+.-]*):/i)?.[1]?.toLowerCase();
+    if (!destination || (scheme && !["http", "https", "mailto", "tel"].includes(scheme))) {
+      setTextStyleErrors((current) => ({
+        ...current,
+        [blockId]: "Enter a valid HTTP(S), mail, phone, or relative link destination.",
+      }));
+      return;
+    }
+    if (!Number.isInteger(link.size) || link.size < 8 || link.size > 72) {
+      setTextStyleErrors((current) => ({
+        ...current,
+        [blockId]: "Choose a link text size between 8 and 72 pixels.",
+      }));
+      return;
+    }
+    if (!/^#[0-9a-fA-F]{6}$/.test(link.color)) {
+      setTextStyleErrors((current) => ({
+        ...current,
+        [blockId]: "Choose a valid link text color.",
+      }));
+      return;
+    }
+
+    const escapedText = selectedText
+      .replace(/\\/g, "\\\\")
+      .replace(/\]/g, "\\]");
+    const linkedText =
+      `[:text[${escapedText}]{size="${link.size}" color="${link.color}"}]` +
+      `(${destination})`;
+    const nextValue =
+      value.slice(0, selectionStart) + linkedText + value.slice(selectionEnd);
+    onValueChange(nextValue);
+    setTextStyleErrors((current) => {
+      const next = { ...current };
+      delete next[blockId];
+      return next;
+    });
+
+    requestAnimationFrame(() => {
+      textarea.focus();
+      const contentStart = selectionStart + "[:text[".length;
+      textarea.setSelectionRange(contentStart, contentStart + escapedText.length);
+    });
+  }
+
   function applyInlineTextStyle(
     blockId: string,
     value: string,
@@ -568,6 +696,24 @@ export function StructuredArticleEditor({
     style: InlineTextStyle,
   ) {
     applyInlineTextStyle(child.id, getGroupChildText(child), style, (value) => {
+      if (child.type === "list") {
+        updateGroupChild(index, childIndex, {
+          ...child,
+          items: value.split(/\r?\n/),
+        });
+      } else {
+        updateGroupChild(index, childIndex, { ...child, text: value });
+      }
+    });
+  }
+
+  function applyGroupChildLink(
+    index: number,
+    childIndex: number,
+    child: GroupChildBlock,
+    link: InlineLinkStyle,
+  ) {
+    applyInlineLink(child.id, getGroupChildText(child), link, (value) => {
       if (child.type === "list") {
         updateGroupChild(index, childIndex, {
           ...child,
@@ -952,6 +1098,9 @@ export function StructuredArticleEditor({
                               onApply={(style) =>
                                 applyGroupChildTextStyle(index, childIndex, child, style)
                               }
+                              onApplyLink={(link) =>
+                                applyGroupChildLink(index, childIndex, child, link)
+                              }
                               message={textStyleErrors[child.id]}
                             />
                             <textarea
@@ -977,6 +1126,9 @@ export function StructuredArticleEditor({
                             <InlineTextStyleControls
                               onApply={(style) =>
                                 applyGroupChildTextStyle(index, childIndex, child, style)
+                              }
+                              onApplyLink={(link) =>
+                                applyGroupChildLink(index, childIndex, child, link)
                               }
                               message={textStyleErrors[child.id]}
                             />
@@ -1004,6 +1156,9 @@ export function StructuredArticleEditor({
                               onApply={(style) =>
                                 applyGroupChildTextStyle(index, childIndex, child, style)
                               }
+                              onApplyLink={(link) =>
+                                applyGroupChildLink(index, childIndex, child, link)
+                              }
                               message={textStyleErrors[child.id]}
                             />
                             <textarea
@@ -1029,6 +1184,9 @@ export function StructuredArticleEditor({
                             <InlineTextStyleControls
                               onApply={(style) =>
                                 applyGroupChildTextStyle(index, childIndex, child, style)
+                              }
+                              onApplyLink={(link) =>
+                                applyGroupChildLink(index, childIndex, child, link)
                               }
                               message={textStyleErrors[child.id]}
                             />
@@ -1079,6 +1237,11 @@ export function StructuredArticleEditor({
                           updateInlineText(index, value),
                         )
                       }
+                      onApplyLink={(link) =>
+                        applyInlineLink(block.id, block.text, link, (value) =>
+                          updateInlineText(index, value),
+                        )
+                      }
                       message={textStyleErrors[block.id]}
                     />
                     <textarea
@@ -1101,6 +1264,11 @@ export function StructuredArticleEditor({
                     <InlineTextStyleControls
                       onApply={(style) =>
                         applyInlineTextStyle(block.id, block.text, style, (value) =>
+                          updateInlineText(index, value),
+                        )
+                      }
+                      onApplyLink={(link) =>
+                        applyInlineLink(block.id, block.text, link, (value) =>
                           updateInlineText(index, value),
                         )
                       }
@@ -1152,6 +1320,11 @@ export function StructuredArticleEditor({
                           (value) => updateInlineText(index, value),
                         )
                       }
+                      onApplyLink={(link) =>
+                        applyInlineLink(block.id, block.items.join("\n"), link, (value) =>
+                          updateInlineText(index, value),
+                        )
+                      }
                       message={textStyleErrors[block.id]}
                     />
                     <textarea
@@ -1177,6 +1350,11 @@ export function StructuredArticleEditor({
                     <InlineTextStyleControls
                       onApply={(style) =>
                         applyInlineTextStyle(block.id, block.text, style, (value) =>
+                          updateInlineText(index, value),
+                        )
+                      }
+                      onApplyLink={(link) =>
+                        applyInlineLink(block.id, block.text, link, (value) =>
                           updateInlineText(index, value),
                         )
                       }
