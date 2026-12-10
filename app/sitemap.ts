@@ -20,11 +20,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     new Date(0),
   );
 
+  const latestPostDate = posts.reduce(
+    (latest, post) => {
+      const postDate = new Date(`${post.date}T00:00:00Z`);
+      return postDate > latest ? postDate : latest;
+    },
+    new Date("2026-12-10T00:00:00Z"),
+  );
+
   // Only include publicly crawlable pages (not /auth, /admin, /api).
   return [
     {
       url: `${siteUrl}/`,
-      lastModified: new Date("2026-11-19T00:00:00Z"),
+      lastModified: latestPostDate,
       changeFrequency: "weekly",
       priority: 1,
     },

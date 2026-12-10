@@ -10,7 +10,7 @@ const glossaryDescription =
   "Plain-language definitions for technical and SEO terms used in the Mowarson Developer Journal for ambitious business founders and entrepreneurs in North-East India.";
 
 export const metadata: Metadata = {
-  title: "Technical Glossary",
+  title: "Technical & SEO Glossary for North-East India Founders",
   description: glossaryDescription,
   alternates: {
     canonical: `${getSiteUrl()}/glossary`,
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_IN",
     siteName,
-    title: "Technical Glossary — Mowarson Developer",
+    title: "Technical & SEO Glossary for North-East India Founders — Mowarson Developer",
     description: glossaryDescription,
     url: `${getSiteUrl()}/glossary`,
     images: [
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     site: "@MowarsonDev",
     creator: "@MowarsonDev",
-    title: "Technical Glossary — Mowarson Developer",
+    title: "Technical & SEO Glossary for North-East India Founders — Mowarson Developer",
     description: glossaryDescription,
     images: ["/assets/mowarson.jpg"],
   },

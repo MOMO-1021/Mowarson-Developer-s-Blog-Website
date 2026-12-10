@@ -79,8 +79,9 @@ export function createGlossaryIndexSchema(terms: GlossaryTerm[]) {
     "@id": `${glossaryUrl()}#defined-terms`,
     name: "Technical Glossary",
     description:
-      "Plain-language definitions for technical and SEO terms used in the Mowarson Developer Journal.",
+      "Plain-language definitions for technical and SEO terms used in the Mowarson Developer Journal for ambitious business founders and entrepreneurs in North-East India.",
     url: glossaryUrl(),
+    inLanguage: "en-IN",
     publisher: brandSchema(),
     hasDefinedTerm: terms.map((term) => ({
       "@type": "DefinedTerm",
@@ -117,7 +118,9 @@ export function createBlogSchema(posts: BlogPost[]) {
     name: siteName,
     description: siteDescription,
     url: getSiteUrl(),
+    inLanguage: "en-IN",
     author: brandSchema(),
+    publisher: brandSchema(),
     about: postCategories.map((category) => ({
       "@type": "Thing",
       name: CATEGORY_META[category].label,
@@ -173,7 +176,9 @@ export function createArticleSchema(
     isPartOf: {
       "@id": `${getSiteUrl()}/#blog`,
     },
+    inLanguage: "en-IN",
     author: brandSchema(),
+    publisher: brandSchema(),
     datePublished: post.date,
     dateModified: post.date,
     articleSection: CATEGORY_META[post.category].label,

@@ -15,7 +15,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
   title: {
-    default: "The Journal — Mowarson Developer",
+    default: "The Mowarson Developer Journal — Web Design & SEO for North-East India",
     template: "%s — Mowarson Developer",
   },
   description: siteDescription,
@@ -48,7 +48,7 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_IN",
     siteName,
-    title: "The Journal — Mowarson Developer",
+    title: "The Mowarson Developer Journal — Web Design & SEO for North-East India",
     description: siteDescription,
     url: "/",
     images: [
@@ -62,7 +62,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     site: "@MowarsonDev",
     creator: "@MowarsonDev",
-    title: "The Journal — Mowarson Developer",
+    title: "The Mowarson Developer Journal — Web Design & SEO for North-East India",
     description: siteDescription,
     images: ["/assets/mowarson.jpg"],
   },
