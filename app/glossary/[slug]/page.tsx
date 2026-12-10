@@ -8,7 +8,7 @@ import {
   getPublishedGlossaryTerm,
   getPublishedGlossaryTerms,
 } from "@/lib/glossary";
-import { createDefinedTermSchema, getSiteUrl } from "@/lib/seo";
+import { createDefinedTermSchema, getSiteUrl, siteName } from "@/lib/seo";
 
 interface GlossaryTermPageProps {
   params: Promise<{ slug: string }>;
@@ -33,9 +33,25 @@ export async function generateMetadata({
         },
         openGraph: {
           type: "article",
+          locale: "en_IN",
+          siteName,
           title: `${term.term} meaning`,
           description: term.description,
           url: `${getSiteUrl()}/glossary/${term.slug}`,
+          images: [
+            {
+              url: `${getSiteUrl()}/assets/mowarson.jpg`,
+              alt: `${term.term} — Mowarson Developer Glossary`,
+            },
+          ],
+        },
+        twitter: {
+          card: "summary_large_image",
+          site: "@MowarsonDev",
+          creator: "@MowarsonDev",
+          title: `${term.term} meaning`,
+          description: term.description,
+          images: [`${getSiteUrl()}/assets/mowarson.jpg`],
         },
       }
     : { title: "Glossary term not found" };

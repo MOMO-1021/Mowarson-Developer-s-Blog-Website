@@ -4,14 +4,38 @@ import { GlossaryBrowser } from "@/app/components/glossary-browser";
 import { SiteFooter } from "@/app/components/site-footer";
 import { SiteHeader } from "@/app/components/site-header";
 import { getPublishedGlossaryTerms } from "@/lib/glossary";
-import { createGlossaryIndexSchema, getSiteUrl } from "@/lib/seo";
+import { createGlossaryIndexSchema, getSiteUrl, siteName } from "@/lib/seo";
+
+const glossaryDescription =
+  "Plain-language definitions for technical and SEO terms used in the Mowarson Developer Journal for ambitious business founders and entrepreneurs in North-East India.";
 
 export const metadata: Metadata = {
   title: "Technical Glossary",
-  description:
-    "Plain-language definitions for technical and SEO terms used in the Mowarson Developer Journal.",
+  description: glossaryDescription,
   alternates: {
     canonical: `${getSiteUrl()}/glossary`,
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    siteName,
+    title: "Technical Glossary — Mowarson Developer",
+    description: glossaryDescription,
+    url: `${getSiteUrl()}/glossary`,
+    images: [
+      {
+        url: "/assets/mowarson.jpg",
+        alt: "Mowarson Developer Technical Glossary",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    site: "@MowarsonDev",
+    creator: "@MowarsonDev",
+    title: "Technical Glossary — Mowarson Developer",
+    description: glossaryDescription,
+    images: ["/assets/mowarson.jpg"],
   },
 };
 

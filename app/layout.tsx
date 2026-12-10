@@ -3,7 +3,7 @@ import { Inter } from "next/font/google";
 import Script from "next/script";
 import "../style.css";
 import "./app.css";
-import { createWebsiteSchema, getSiteUrl, siteDescription } from "@/lib/seo";
+import { createWebsiteSchema, getSiteUrl, siteDescription, siteName } from "@/lib/seo";
 
 // next/font automatically self-hosts Inter — no external network request at runtime.
 const inter = Inter({
@@ -19,12 +19,56 @@ export const metadata: Metadata = {
     template: "%s — Mowarson Developer",
   },
   description: siteDescription,
+  keywords: [
+    "North-East India Web Design",
+    "North-East India SEO",
+    "SEO-Optimized Website",
+    "Monthly SEO Packages",
+    "Local Business SEO",
+    "Technical SEO",
+    "Ambitious Business Founders",
+    "Mowarson Developer",
+  ],
+  authors: [
+    {
+      name: "Mowarson Developer",
+      url: "https://mowarsondeveloper.netlify.app/about.html",
+    },
+  ],
+  creator: "Mowarson Developer",
+  publisher: "Mowarson Developer",
   icons: {
     icon: "/assets/favicon.png",
     apple: "/assets/apple-touch-icon.png",
   },
   alternates: {
     canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    siteName,
+    title: "The Journal — Mowarson Developer",
+    description: siteDescription,
+    url: "/",
+    images: [
+      {
+        url: "/assets/mowarson.jpg",
+        alt: "Mowarson Developer — SEO Web Developer for North-East India",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    site: "@MowarsonDev",
+    creator: "@MowarsonDev",
+    title: "The Journal — Mowarson Developer",
+    description: siteDescription,
+    images: ["/assets/mowarson.jpg"],
+  },
+  other: {
+    "geo.region": "IN",
+    "geo.placename": "North-East India",
   },
 };
 

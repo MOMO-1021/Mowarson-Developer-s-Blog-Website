@@ -18,7 +18,7 @@ import {
   getPublishedPost,
   getPublishedPosts,
 } from "@/lib/posts";
-import { createArticleSchema, getSiteUrl } from "@/lib/seo";
+import { createArticleSchema, getSiteUrl, siteName } from "@/lib/seo";
 
 interface ArticlePageProps {
   params: Promise<{ slug: string }>;
@@ -34,42 +34,66 @@ export async function generateMetadata({
 }: ArticlePageProps): Promise<Metadata> {
   const { slug } = await params;
   const post = await getPublishedPost(slug);
-  return post
-    ? {
-      title: post.metaTitle || post.title,
-      description: post.metaDescription || post.excerpt,
-        alternates: {
-          canonical: `${getSiteUrl()}/articles/${post.slug}`,
+  if (!post) {
+    return { title: "Article not found" };
+  }
+
+  const pageTitle = post.metaTitle || post.title;
+  const pageDescription = post.metaDescription || post.excerpt;
+  const canonicalUrl = `${getSiteUrl()}/articles/${post.slug}`;
+  const ogImageUrl = post.featuredImage
+    ? post.featuredImage.startsWith("/")
+      ? `${getSiteUrl()}${post.featuredImage}`
+      : post.featuredImage
+    : `${getSiteUrl()}/assets/mowarson.jpg`;
+  const ogImageAlt = post.featuredImageAlt || post.title;
+  const categoryLabel = CATEGORY_META[post.category]?.label ?? post.category;
+
+  return {
+    title: pageTitle,
+    description: pageDescription,
+    keywords: [
+      categoryLabel,
+      "North-East India",
+      "North-East Indian Business Founders",
+      "SEO-Optimized Website",
+      "Mowarson Developer",
+    ],
+    authors: [
+      {
+        name: "Mowarson Developer",
+        url: "https://mowarsondeveloper.netlify.app/about.html",
+      },
+    ],
+    alternates: {
+      canonical: canonicalUrl,
+    },
+    openGraph: {
+      type: "article",
+      locale: "en_IN",
+      siteName,
+      title: pageTitle,
+      description: pageDescription,
+      url: canonicalUrl,
+      publishedTime: post.date,
+      section: categoryLabel,
+      authors: ["Mowarson Developer"],
+      images: [
+        {
+          url: ogImageUrl,
+          alt: ogImageAlt,
         },
-        openGraph: {
-          type: "article",
-          title: post.metaTitle || post.title,
-          description: post.metaDescription || post.excerpt,
-          url: `${getSiteUrl()}/articles/${post.slug}`,
-          publishedTime: post.date,
-          authors: ["Mowarson Developer"],
-          ...(post.featuredImage
-            ? {
-                images: [
-                  {
-                    url: post.featuredImage.startsWith("/")
-                      ? `${getSiteUrl()}${post.featuredImage}`
-                      : post.featuredImage,
-                    alt: post.featuredImageAlt || post.title,
-                  },
-                ],
-              }
-            : {
-                images: [
-                  {
-                    url: `${getSiteUrl()}/assets/mowarson.jpg`,
-                    alt: post.title,
-                  },
-                ],
-              }),
-        },
-      }
-    : { title: "Article not found" };
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      site: "@MowarsonDev",
+      creator: "@MowarsonDev",
+      title: pageTitle,
+      description: pageDescription,
+      images: [ogImageUrl],
+    },
+  };
 }
 
 export default async function ArticlePage({ params }: ArticlePageProps) {
