@@ -18,7 +18,7 @@ export interface ArticleCardData {
   format?: PostFormat;
   postCode?: string;
   series?: string;
-  date: string;
+  displayDate: string;
   readingTime: number;
   href: string;
 }
@@ -39,15 +39,6 @@ const formats: Array<{ value: PostFormat | "all"; label: string }> = [
   { value: "field-note", label: "Field Note" },
   { value: "checklist", label: "Checklist" },
 ];
-
-function formatDate(date: string) {
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${date}T12:00:00Z`));
-}
 
 export function ArticleBrowser({ posts }: { posts: ArticleCardData[] }) {
   const [query, setQuery] = useState("");
@@ -164,7 +155,7 @@ export function ArticleBrowser({ posts }: { posts: ArticleCardData[] }) {
                 <p className="card-series">Series: {post.series}</p>
               )}
               <div className="card-bottom">
-                <span>{formatDate(post.date)}</span>
+                <span>{post.displayDate}</span>
                 <Link className="read-link" href={`${post.href}#article-top`}>
                   Read article <span aria-hidden="true">→</span>
                 </Link>

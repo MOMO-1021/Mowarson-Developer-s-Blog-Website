@@ -1,17 +1,19 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
+import { extractArticleText } from "./article-markdown-text";
 import {
+  headingToId,
   normalizePostCategory,
   postFormats,
   type PostCategory,
   type PostFormat,
+  type TocHeading,
 } from "./blog-taxonomy";
 
 export {
   CATEGORY_META,
   FORMAT_LABELS,
-  extractHeadings,
   headingToId,
   postCategories,
   postFormats,
@@ -20,6 +22,29 @@ export {
   type PostFormat,
   type TocHeading,
 } from "./blog-taxonomy";
+
+export function extractHeadings(markdown: string): TocHeading[] {
+  const headings: TocHeading[] = [];
+  const lines = markdown.split(/\r?\n/);
+  let inCodeFence = false;
+
+  for (const line of lines) {
+    if (/^```/.test(line.trim())) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+    const match = line.match(/^(#{2,3})\s+(.+)$/);
+    if (!match) continue;
+    const level = match[1].length as 2 | 3;
+    const text = extractArticleText(match[2]);
+    const id = headingToId(text);
+    if (text && id) {
+      headings.push({ id, text, level });
+    }
+  }
+  return headings;
+}
 
 export interface BlogPost {
   slug: string;

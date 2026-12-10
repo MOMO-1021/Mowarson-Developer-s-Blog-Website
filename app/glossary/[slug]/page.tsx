@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import "../../styles/article.css";
+import "../../styles/glossary.css";
 import { ArticleMarkdown } from "@/app/components/article-markdown";
 import { SiteFooter } from "@/app/components/site-footer";
 import { SiteHeader } from "@/app/components/site-header";

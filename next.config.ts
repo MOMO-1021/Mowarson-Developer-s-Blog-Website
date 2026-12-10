@@ -6,32 +6,37 @@ const nextConfig: NextConfig = {
   // Compress output to reduce JS/CSS payload size.
   compress: true,
 
+  // Inline route CSS into <head> to eliminate render-blocking CSS round-trips on mobile.
+  experimental: {
+    inlineCss: true,
+  },
+
   // Optimize images served through Next.js Image component.
   images: {
     formats: ["image/avif", "image/webp"],
-    minimumCacheTTL: 86400,
+    minimumCacheTTL: 2592000,
   },
 
   // Add performance-oriented HTTP headers for all routes.
   async headers() {
     return [
       {
-        // Cache static assets (JS/CSS/fonts/images) aggressively.
-        source: "/_next/static/(.*)",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
-          },
-        ],
-      },
-      {
-        // Cache public assets (favicon, images, etc.).
+        // Cache public assets (favicon, images, etc.) for 30 days.
         source: "/assets/(.*)",
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=86400, stale-while-revalidate=604800",
+            value: "public, max-age=2592000, stale-while-revalidate=86400",
+          },
+        ],
+      },
+      {
+        // Blog media uploads use immutable UUID filenames; cache for 1 year.
+        source: "/blog-media/(.*)",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },

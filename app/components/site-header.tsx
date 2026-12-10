@@ -1,9 +1,14 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ReaderSignOut } from "@/app/components/reader-sign-out";
-import { clearReaderSessionHint, hasReaderSessionHint } from "@/lib/reader-auth/client";
+import { clearReaderSessionHint, hasReaderSessionHint } from "@/lib/reader-auth/hint";
+
+const ReaderSignOut = dynamic(
+  () => import("@/app/components/reader-sign-out").then((mod) => mod.ReaderSignOut),
+  { ssr: false },
+);
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);

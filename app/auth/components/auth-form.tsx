@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useState } from "react";
+import "../../styles/auth.css";
 import { readerAuthClient, setReaderSessionHint } from "@/lib/reader-auth/client";
 
 function getSafeRedirectTarget(): string {

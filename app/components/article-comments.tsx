@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { clearReaderSessionHint, setReaderSessionHint } from "@/lib/reader-auth/client";
+import { clearReaderSessionHint, setReaderSessionHint } from "@/lib/reader-auth/hint";
 
 interface ArticleComment {
   id: string;

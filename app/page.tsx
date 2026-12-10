@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
+import "./styles/home.css";
 import { ArticleBrowser, type ArticleCardData } from "./components/article-browser";
 import { SiteFooter } from "./components/site-footer";
 import { SiteHeader } from "./components/site-header";
@@ -16,6 +16,12 @@ export const metadata: Metadata = {
 
 export default async function HomePage() {
   const authoredPosts = await getPublishedPosts();
+  const dateFormatter = new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   const posts: ArticleCardData[] = [
     ...authoredPosts.map((post) => ({
       title: post.title,
@@ -25,7 +31,7 @@ export default async function HomePage() {
       format: post.format,
       postCode: post.postCode,
       series: post.series,
-      date: post.date,
+      displayDate: dateFormatter.format(new Date(`${post.date}T12:00:00Z`)),
       readingTime: post.readingTime,
       href: `/articles/${post.slug}`,
     })),
@@ -64,12 +70,12 @@ export default async function HomePage() {
             </div>
             <aside className="hero-note" aria-label="About the author">
               <div className="author-lockup">
-                <Image
-                  src="/assets/mowarson.jpg"
+                <img
+                  src="/assets/mowarson-avatar.webp"
                   alt="Mowarson Developer"
                   width={56}
                   height={56}
-                  loading="eager"
+                  decoding="async"
                 />
                 <div>
                   <strong>Mowarson Developer</strong>

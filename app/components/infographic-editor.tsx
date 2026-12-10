@@ -15,9 +15,9 @@ import {
 import { ArticleMarkdown } from "./article-markdown-client";
 import {
   FORMAT_LABELS,
-  POST_FORMAT_TEMPLATES,
   type PostFormat,
 } from "@/lib/blog-taxonomy";
+import { POST_FORMAT_TEMPLATES } from "@/lib/blog-templates";
 
 const TEMPLATE_STORAGE_KEY = "mowarson-blog-format-templates";
 const FORMAT_OPTIONS = Object.keys(FORMAT_LABELS) as PostFormat[];

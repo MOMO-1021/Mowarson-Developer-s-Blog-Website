@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import "./reader-sign-out.css";
 import { clearReaderSessionHint, readerAuthClient } from "@/lib/reader-auth/client";
 
 export function ReaderSignOut({ onSignedOut }: { onSignedOut?: () => void }) {

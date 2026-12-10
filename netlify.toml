@@ -12,11 +12,17 @@ package = "@netlify/plugin-nextjs"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 
-# Cache public assets (images, fonts, icons) for 7 days.
+# Cache public assets (images, fonts, icons) for 30 days.
 [[headers]]
   for = "/assets/*"
   [headers.values]
-    Cache-Control = "public, max-age=604800, stale-while-revalidate=86400"
+    Cache-Control = "public, max-age=2592000, stale-while-revalidate=86400"
+
+# Cache uploaded blog media (UUID filenames) for 1 year.
+[[headers]]
+  for = "/blog-media/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 
 # Cache sitemap and robots for 1 day.
 [[headers]]

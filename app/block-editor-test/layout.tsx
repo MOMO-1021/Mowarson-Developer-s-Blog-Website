@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import "../styles/article.css";
+import "../styles/admin.css";
 
 export const metadata: Metadata = {
   title: "Block Editor Test",

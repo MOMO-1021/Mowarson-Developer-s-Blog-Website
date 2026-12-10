@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import Script from "next/script";
-import "../style.css";
-import "./app.css";
+import "./styles/base.css";
 import { createWebsiteSchema, getSiteUrl, siteDescription, siteName } from "@/lib/seo";
 
 // next/font automatically self-hosts Inter — no external network request at runtime.
@@ -94,13 +93,9 @@ export default function RootLayout({
         {children}
         <Script
           id="gtm-script"
-          strategy="lazyOnload"
+          strategy="afterInteractive"
           dangerouslySetInnerHTML={{
-            __html: `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-                new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-                j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-                'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-                })(window,document,'script','dataLayer','GTM-5N6TFGZT');`,
+            __html: `(function(w,d,s,l,i){w[l]=w[l]||[];var loaded=false;var events=['pointerdown','keydown','scroll','touchstart'];function loadGtm(){if(loaded)return;loaded=true;for(var k=0;k<events.length;k++){w.removeEventListener(events[k],loadGtm);}w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);}for(var k=0;k<events.length;k++){w.addEventListener(events[k],loadGtm,{once:true,passive:true});}if(d.readyState==='complete'){setTimeout(loadGtm,4500);}else{w.addEventListener('load',function(){setTimeout(loadGtm,4500);},{once:true});}})(window,document,'script','dataLayer','GTM-5N6TFGZT');`,
           }}
         />
       </body>

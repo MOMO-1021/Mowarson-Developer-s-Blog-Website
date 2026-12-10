@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import "../../styles/article.css";
 import { ArticleComments } from "@/app/components/article-comments";
 import { ArticleMarkdown } from "@/app/components/article-markdown";
 import { ArticleShare } from "@/app/components/article-share";
@@ -158,12 +158,12 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             <h1>{post.title}</h1>
             <p className="post-dek">{post.excerpt}</p>
             <div className="post-meta">
-              <Image
-                src="/assets/mowarson.jpg"
+              <img
+                src="/assets/mowarson-avatar.webp"
                 alt=""
                 width={36}
                 height={36}
-                loading="eager"
+                decoding="async"
               />
               <span>By <strong>Mowarson Developer</strong></span>
               <span aria-hidden="true">·</span>
@@ -202,18 +202,20 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                     width={1200}
                     height={630}
                     fetchPriority="high"
+                    decoding="async"
                   />
                 </figure>
               )}
               <ArticleMarkdown content={post.body} />
             </div>
             <section className="author-box" aria-label="About the author">
-              <Image
-                src="/assets/mowarson.jpg"
+              <img
+                src="/assets/mowarson-avatar.webp"
                 alt="Mowarson Developer"
                 width={58}
                 height={58}
                 loading="lazy"
+                decoding="async"
               />
               <div>
                 <h2>About Mowarson Developer</h2>
