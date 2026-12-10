@@ -47,8 +47,9 @@ export default async function HomePage() {
                 Ideas for a stronger <span>digital presence.</span>
               </h1>
               <p className="hero-description">
-                Practical advice on web design and SEO to help businesses get
-                discovered, earn trust, and win clients.
+                Practical advice on web design and SEO to help ambitious business
+                founders and entrepreneurs in North-East India get discovered,
+                earn trust, and win clients.
               </p>
               <Link className="button" href="#articles">
                 Explore the articles
@@ -69,11 +70,11 @@ export default async function HomePage() {
                 </div>
               </div>
               <p>
-                I help businesses improve online visibility so prospective
-                customers can discover them, build trust, and become paying
-                clients. I do this through SEO-optimized websites and monthly
-                SEO packages, including Local Business SEO, Technical SEO, and
-                SEO blogging.
+                I help ambitious business founders and entrepreneurs in North-East
+                India improve online visibility so prospective customers can
+                discover them, build trust, and become paying clients. I do this
+                through SEO-optimized websites and monthly SEO packages,
+                including Local Business SEO, Technical SEO, and SEO blogging.
               </p>
               <a
                 href="https://mowarsondeveloper.netlify.app/about.html"

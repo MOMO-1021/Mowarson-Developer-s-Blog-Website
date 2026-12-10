@@ -29,7 +29,7 @@ export async function GET() {
 
 ## About
 
-The journal shares practical guidance on web design and SEO to help businesses improve online visibility, earn trust, and win clients.
+The journal shares practical guidance on web design and SEO to help ambitious business founders and entrepreneurs in North-East India improve online visibility, earn trust, and win clients.
 
 ## Articles
 

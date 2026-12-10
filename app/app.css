@@ -406,8 +406,11 @@
   gap: 8px;
 }
 
-.share-buttons button {
-  padding: 7px 11px;
+.share-buttons button,
+.share-buttons a {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
   border: 1px solid #dfe6ef;
   border-radius: 30px;
   background: #fff;
@@ -415,12 +418,45 @@
   cursor: pointer;
   font-size: 0.78rem;
   font-weight: 600;
+  text-decoration: none;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
-.share-buttons button:hover {
+.share-buttons button:hover,
+.share-buttons a:hover {
   border-color: #bfdbfe;
   background: var(--blue-tint);
   color: var(--blue-dark);
+}
+
+.share-feedback {
+  min-height: 1.2em;
+  color: #1d4ed8;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.share-feedback-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-url-input {
+  min-width: 240px;
+  flex: 1;
+  padding: 5px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: var(--ink);
+  font-size: 0.78rem;
+}
+
+.share-feedback a {
+  font-weight: 650;
+  text-decoration: underline;
 }
 
 .article-comments {

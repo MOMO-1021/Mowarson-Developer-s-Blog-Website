@@ -14,7 +14,7 @@ export function getSiteUrl(): string {
 
 export const siteName = "The Mowarson Developer Journal";
 export const siteDescription =
-  "Practical advice on web design and SEO to help businesses get discovered, earn trust, and win clients.";
+  "Practical advice on web design and SEO to help ambitious business founders and entrepreneurs in North-East India get discovered, earn trust, and win clients.";
 
 function articleWordCount(post: BlogPost): number {
   return extractArticleText(post.body).split(/\s+/).filter(Boolean).length;
@@ -24,17 +24,23 @@ const brandOrganization = {
   "@type": "Organization",
   name: "Mowarson Developer",
   description:
-    "Mowarson Developer helps businesses improve online visibility so prospective customers can discover them, build trust, and become paying clients through SEO-optimized websites and monthly SEO packages, including Local Business SEO, Technical SEO, and SEO blogging.",
+    "Mowarson Developer helps ambitious business founders and entrepreneurs in North-East India improve online visibility so prospective customers can discover them, build trust, and become paying clients through SEO-optimized websites and monthly SEO packages, including Local Business SEO, Technical SEO, and SEO blogging.",
   url: "https://mowarsondeveloper.netlify.app/",
   logo: {
     "@type": "ImageObject",
     url: "https://mowarsondeveloper.netlify.app/assets/favicon.png",
   },
+  areaServed: [
+    { "@type": "Place", name: "North-East India" },
+    { "@type": "Country", name: "India" },
+  ],
   knowsAbout: postCategories.map((category) => CATEGORY_META[category].label),
   sameAs: [
     "https://www.linkedin.com/in/mowarson-developer-298404302/",
     "https://www.instagram.com/mowarson_developer/",
+    "https://www.facebook.com/profile.php?id=61596554436022",
     "https://x.com/MowarsonDev",
+    "https://www.threads.com/@mowarson_developer",
   ],
 };
 
@@ -61,6 +67,7 @@ export function createWebsiteSchema() {
     name: siteName,
     description: siteDescription,
     url: getSiteUrl(),
+    inLanguage: "en-IN",
     publisher: brandSchema(),
   };
 }

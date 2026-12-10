@@ -59,7 +59,14 @@ export async function generateMetadata({
                   },
                 ],
               }
-            : {}),
+            : {
+                images: [
+                  {
+                    url: `${getSiteUrl()}/assets/mowarson.jpg`,
+                    alt: post.title,
+                  },
+                ],
+              }),
         },
       }
     : { title: "Article not found" };
@@ -187,7 +194,8 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
               <div>
                 <h2>About Mowarson Developer</h2>
                 <p>
-                  I help businesses improve online visibility so prospective
+                  I help ambitious business founders and entrepreneurs in
+                  North-East India improve online visibility so prospective
                   customers can discover them, build trust, and become paying
                   clients. I do this through SEO-optimized websites and monthly
                   SEO packages, including Local Business SEO, Technical SEO,
@@ -205,9 +213,12 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
               </div>
             </section>
             <ArticleComments slug={post.slug} />
-            <ArticleShare title={post.title} />
+            <ArticleShare
+              title={post.title}
+              url={`${getSiteUrl()}/articles/${post.slug}`}
+            />
             <div className="post-end">
-              <p>Want more customers to find your business online?</p>
+              <p>Want more customers across North-East India to find your business online?</p>
               <a
                 className="button"
                 href="https://mowarsondeveloper.netlify.app/contact.html"
