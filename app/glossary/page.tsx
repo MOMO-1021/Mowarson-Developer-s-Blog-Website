@@ -12,6 +12,13 @@ const glossaryDescription =
 export const metadata: Metadata = {
   title: "Technical & SEO Glossary for North-East India Founders",
   description: glossaryDescription,
+  keywords: [
+    "Technical Glossary",
+    "SEO Glossary",
+    "North-East India SEO",
+    "Web Design Terms",
+    "Mowarson Developer",
+  ],
   alternates: {
     canonical: `${getSiteUrl()}/glossary`,
   },

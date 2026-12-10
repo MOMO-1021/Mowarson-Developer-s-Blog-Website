@@ -1,4 +1,13 @@
+import type { Metadata } from "next";
 import { AuthForm } from "@/app/auth/components/auth-form";
+
+export const metadata: Metadata = {
+  title: "Reset password",
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 interface ResetPasswordPageProps {
   searchParams: Promise<{ token?: string; error?: string }>;

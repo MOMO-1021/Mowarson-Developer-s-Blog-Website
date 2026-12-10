@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ArticleBrowser, type ArticleCardData } from "./components/article-browser";
@@ -6,6 +7,12 @@ import { SiteHeader } from "./components/site-header";
 import { getPublishedPosts } from "@/lib/posts";
 import { createBlogSchema } from "@/lib/seo";
 import { CATEGORY_META } from "@/lib/blog-taxonomy";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 export default async function HomePage() {
   const authoredPosts = await getPublishedPosts();

@@ -28,6 +28,13 @@ export async function generateMetadata({
     ? {
         title: `${term.term} meaning`,
         description: term.description,
+        keywords: [
+          term.term,
+          "SEO Glossary",
+          "Technical Glossary",
+          "North-East India",
+          "Mowarson Developer",
+        ],
         alternates: {
           canonical: `${getSiteUrl()}/glossary/${term.slug}`,
         },

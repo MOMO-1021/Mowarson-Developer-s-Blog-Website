@@ -41,9 +41,6 @@ export const metadata: Metadata = {
     icon: "/assets/favicon.png",
     apple: "/assets/apple-touch-icon.png",
   },
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     type: "website",
     locale: "en_IN",
