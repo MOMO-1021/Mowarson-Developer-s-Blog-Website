@@ -261,6 +261,18 @@
   font-weight: 650;
 }
 
+.featured-image-upload-btn {
+  padding: 7px 14px;
+  font-size: 0.82rem;
+}
+
+.featured-image-status {
+  margin: 0;
+  color: #166534;
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
 .featured-image-preview {
   display: flex;
   align-items: center;
@@ -1540,10 +1552,15 @@
 }
 
 .kb-chip.is-active,
-.kb-chip:hover {
+.kb-chip:hover:not(:disabled) {
   border-color: #3b82f6;
   background: #eff6ff;
   color: #1d4ed8;
+}
+
+.kb-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .kb-checklist-box {

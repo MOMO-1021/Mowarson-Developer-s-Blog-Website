@@ -319,39 +319,107 @@ export async function saveRepositoryPost(
   }
 }
 
+async function readGitHubErrorMessage(response: Response): Promise<string | null> {
+  try {
+    const payload = (await response.json()) as { message?: unknown };
+    if (typeof payload?.message === "string" && payload.message.trim()) {
+      return payload.message.trim();
+    }
+  } catch {
+    // Ignore non-JSON error bodies from GitHub.
+  }
+  return null;
+}
+
+type SupportedImageMime = "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+
+const IMAGE_MIME_EXTENSIONS: Record<SupportedImageMime, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+
+const EXTENSION_IMAGE_MIMES: Record<string, SupportedImageMime> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+};
+
+function detectImageMimeFromBytes(bytes: Buffer): SupportedImageMime | null {
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  ) {
+    return "image/jpeg";
+  }
+  if (
+    bytes.subarray(0, 8).equals(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    )
+  ) {
+    return "image/png";
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes.toString("ascii", 0, 4) === "RIFF" &&
+    bytes.toString("ascii", 8, 12) === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  if (
+    bytes.toString("ascii", 0, 6) === "GIF87a" ||
+    bytes.toString("ascii", 0, 6) === "GIF89a"
+  ) {
+    return "image/gif";
+  }
+  return null;
+}
+
+function normalizeImageMime(contentType: string): SupportedImageMime | "unknown" | null {
+  const normalized = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!normalized || normalized === "application/octet-stream") {
+    return "unknown";
+  }
+  if (normalized === "image/jpeg" || normalized === "image/jpg" || normalized === "image/pjpeg") {
+    return "image/jpeg";
+  }
+  if (normalized === "image/png" || normalized === "image/x-png") {
+    return "image/png";
+  }
+  if (normalized === "image/webp") {
+    return "image/webp";
+  }
+  if (normalized === "image/gif") {
+    return "image/gif";
+  }
+  return null;
+}
+
 export async function uploadRepositoryImage(contentType: string, bytes: Buffer): Promise<string> {
-  const extensions: Record<string, string> = {
-    "image/jpeg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-    "image/gif": "gif",
-  };
-  const extension = extensions[contentType];
-  if (!extension) {
-    throw new GitHubError("Choose a JPEG, PNG, WebP, or GIF image.", 400);
-  }
   if (bytes.length > 8 * 1024 * 1024) {
-    throw new Error("Images must be 8 MB or smaller.");
-  }
-  const validImage =
-    (contentType === "image/jpeg" &&
-      bytes.length >= 3 &&
-      bytes[0] === 0xff &&
-      bytes[1] === 0xd8 &&
-      bytes[2] === 0xff) ||
-    (contentType === "image/png" &&
-      bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
-    (contentType === "image/webp" &&
-      bytes.length >= 12 &&
-      bytes.toString("ascii", 0, 4) === "RIFF" &&
-      bytes.toString("ascii", 8, 12) === "WEBP") ||
-    (contentType === "image/gif" &&
-      (bytes.toString("ascii", 0, 6) === "GIF87a" ||
-        bytes.toString("ascii", 0, 6) === "GIF89a"));
-  if (!validImage) {
-    throw new GitHubError("The selected file is not a valid image of that type.", 400);
+    throw new GitHubError("Images must be 8 MB or smaller.", 400);
   }
 
+  const declaredMime = normalizeImageMime(contentType);
+  if (declaredMime === null) {
+    throw new GitHubError("Choose a JPEG, PNG, WebP, or GIF image.", 400);
+  }
+
+  const detectedMime = detectImageMimeFromBytes(bytes);
+  if (!detectedMime) {
+    throw new GitHubError("The selected file is not a valid JPEG, PNG, WebP, or GIF image.", 400);
+  }
+
+  if (declaredMime !== "unknown" && declaredMime !== detectedMime) {
+    throw new GitHubError("The selected file does not match its image format.", 400);
+  }
+
+  const extension = IMAGE_MIME_EXTENSIONS[detectedMime];
   const filePath = `public/blog-media/${randomUUID()}.${extension}`;
   const response = await requestGitHub(apiUrl(filePath), {
     method: "PUT",
@@ -363,10 +431,45 @@ export async function uploadRepositoryImage(contentType: string, bytes: Buffer):
     }),
   });
   if (!response.ok) {
-    throw new GitHubError("GitHub could not save the article image.", response.status);
+    const details = await readGitHubErrorMessage(response);
+    throw new GitHubError(
+      details
+        ? `GitHub could not save the article image: ${details}`
+        : "GitHub could not save the article image.",
+      response.status,
+    );
   }
 
   return `/${filePath.replace(/^public\//, "")}`;
+}
+
+export async function readRepositoryImage(
+  publicUrl: string,
+): Promise<{ bytes: Buffer; contentType: SupportedImageMime } | null> {
+  const match = publicUrl.match(
+    /^\/blog-media\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(jpg|png|webp|gif)$/,
+  );
+  if (!match) {
+    throw new GitHubError("The uploaded image path is invalid.", 400);
+  }
+
+  const { branch } = config();
+  const filePath = `public${publicUrl}`;
+  const response = await requestGitHub(
+    `${apiUrl(filePath)}?ref=${encodeURIComponent(branch)}`,
+    {
+      headers: {
+        Accept: "application/vnd.github.raw+json",
+      },
+    },
+  );
+  if (response.status === 404) {
+    return null;
+  }
+
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const contentType = EXTENSION_IMAGE_MIMES[match[2]] ?? "image/png";
+  return { bytes, contentType };
 }
 
 export async function uploadRepositoryFont(

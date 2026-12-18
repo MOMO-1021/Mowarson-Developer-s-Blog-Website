@@ -4,17 +4,55 @@ export interface UploadedArticleImage {
   height: number;
 }
 
-export async function uploadArticleImage(file: File): Promise<UploadedArticleImage> {
-  if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
-    throw new Error("Choose a JPEG, PNG, WebP, or GIF image.");
-  }
-  if (file.size > 8 * 1024 * 1024) {
-    throw new Error("Images must be 8 MB or smaller.");
-  }
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const SUPPORTED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/pjpeg",
+  "image/png",
+  "image/x-png",
+  "image/webp",
+  "image/gif",
+]);
+const SUPPORTED_IMAGE_EXTENSIONS = /\.(?:jpe?g|png|webp|gif)$/i;
 
-  const bitmap = await createImageBitmap(file);
-  const { width, height } = bitmap;
-  bitmap.close();
+export function isUploadedArticleImageUrl(url: string): boolean {
+  return /^\/blog-media\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|gif)$/.test(
+    url,
+  );
+}
+
+export function getAdminMediaFallbackUrl(url: string): string | null {
+  return isUploadedArticleImageUrl(url)
+    ? `/api/admin/media?url=${encodeURIComponent(url)}`
+    : null;
+}
+
+export function validateArticleImageFile(file: File): string | null {
+  if (file.size === 0) {
+    return "The selected image file is empty.";
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return "Images must be 8 MB or smaller.";
+  }
+  const normalizedType = file.type.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (normalizedType && normalizedType !== "application/octet-stream") {
+    if (!SUPPORTED_IMAGE_TYPES.has(normalizedType)) {
+      return "Choose a JPEG, PNG, WebP, or GIF image.";
+    }
+    return null;
+  }
+  if (!SUPPORTED_IMAGE_EXTENSIONS.test(file.name)) {
+    return "Choose a JPEG, PNG, WebP, or GIF image.";
+  }
+  return null;
+}
+
+export async function postArticleImageFile(file: File): Promise<string> {
+  const validationError = validateArticleImageFile(file);
+  if (validationError) {
+    throw new Error(validationError);
+  }
 
   const formData = new FormData();
   formData.set("file", file);
@@ -22,30 +60,58 @@ export async function uploadArticleImage(file: File): Promise<UploadedArticleIma
     method: "POST",
     body: formData,
   });
-  const result: unknown = await response.json();
+
+  let result: unknown = null;
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    try {
+      result = await response.json();
+    } catch {
+      result = null;
+    }
+  }
+
   if (!response.ok) {
+    if (response.status === 413) {
+      throw new Error(
+        "The image is too large for the server upload limit. Try compressing it under 4.5 MB.",
+      );
+    }
     const message =
       result &&
       typeof result === "object" &&
       "error" in result &&
       typeof result.error === "string"
         ? result.error
-        : "The image could not be uploaded.";
+        : `The image could not be uploaded (HTTP ${response.status}).`;
     throw new Error(message);
   }
+
   if (
     !result ||
     typeof result !== "object" ||
     !("url" in result) ||
     typeof result.url !== "string" ||
-    !/^\/blog-media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|gif)$/.test(
-      result.url,
-    )
+    !isUploadedArticleImageUrl(result.url)
   ) {
     throw new Error("The image upload returned an invalid file path.");
   }
 
-  return { url: result.url, width, height };
+  return result.url;
+}
+
+export async function uploadArticleImage(file: File): Promise<UploadedArticleImage> {
+  const validationError = validateArticleImageFile(file);
+  if (validationError) {
+    throw new Error(validationError);
+  }
+
+  const bitmap = await createImageBitmap(file);
+  const { width, height } = bitmap;
+  bitmap.close();
+
+  const url = await postArticleImageFile(file);
+  return { url, width, height };
 }
 
 export function getVideoEmbedUrl(value: string): string | null {

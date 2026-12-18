@@ -3,6 +3,12 @@
 import { signIn, signOut, useSession } from "next-auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  getAdminMediaFallbackUrl,
+  isUploadedArticleImageUrl,
+  postArticleImageFile,
+  validateArticleImageFile,
+} from "@/lib/article-media";
+import {
   CATEGORY_META,
   FORMAT_LABELS,
   buildPrefixedSlug,
@@ -110,12 +116,6 @@ function removeUploadedImageMarkdown(body: string, url: string): string {
     .trimEnd();
 }
 
-function isUploadedArticleImageUrl(url: string): boolean {
-  return /^\/blog-media\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp|gif)$/.test(
-    url,
-  );
-}
-
 function slugFromTitle(title: string) {
   return title
     .toLowerCase()
@@ -168,6 +168,11 @@ export default function AdminPage() {
   const [uploadingFont, setUploadingFont] = useState(false);
   const [selectedFeaturedImage, setSelectedFeaturedImage] = useState<File | null>(null);
   const [uploadingFeaturedImage, setUploadingFeaturedImage] = useState(false);
+  const [featuredImageError, setFeaturedImageError] = useState("");
+  const [featuredImageStatus, setFeaturedImageStatus] = useState("");
+  const [uploadedImagePreviews, setUploadedImagePreviews] = useState<Record<string, string>>({});
+  const [fallbackPreviewUrls, setFallbackPreviewUrls] = useState<Record<string, boolean>>({});
+  const createdObjectUrlsRef = useRef<string[]>([]);
   const [pendingImageDeletes, setPendingImageDeletes] = useState<UploadedArticleImage[]>([]);
   const [deletingImageUrl, setDeletingImageUrl] = useState<string | null>(null);
   const featuredImageFileInputRef = useRef<HTMLInputElement>(null);
@@ -200,6 +205,31 @@ export default function AdminPage() {
     }
   }, [loadPosts, status]);
 
+  useEffect(() => {
+    const objectUrls = createdObjectUrlsRef.current;
+    return () => {
+      for (const objectUrl of objectUrls) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, []);
+
+  function resolveImagePreviewSrc(url: string): string {
+    if (uploadedImagePreviews[url]) {
+      return uploadedImagePreviews[url];
+    }
+    if (fallbackPreviewUrls[url]) {
+      return getAdminMediaFallbackUrl(url) ?? url;
+    }
+    return url;
+  }
+
+  function handleImagePreviewError(url: string) {
+    if (uploadedImagePreviews[url] || fallbackPreviewUrls[url]) return;
+    if (!getAdminMediaFallbackUrl(url)) return;
+    setFallbackPreviewUrls((current) => ({ ...current, [url]: true }));
+  }
+
   function startNewPost() {
     setPost(emptyPost());
     setEditing(false);
@@ -207,6 +237,8 @@ export default function AdminPage() {
     setEditorPreview(false);
     setStructuredEditor(true);
     setSelectedFeaturedImage(null);
+    setFeaturedImageError("");
+    setFeaturedImageStatus("");
     if (featuredImageFileInputRef.current) featuredImageFileInputRef.current.value = "";
     setMessage("");
     setError("");
@@ -219,6 +251,8 @@ export default function AdminPage() {
     setEditorPreview(false);
     setStructuredEditor(true);
     setSelectedFeaturedImage(null);
+    setFeaturedImageError("");
+    setFeaturedImageStatus("");
     if (featuredImageFileInputRef.current) featuredImageFileInputRef.current.value = "";
     setMessage("");
     setError("");
@@ -396,46 +430,58 @@ export default function AdminPage() {
 
   async function uploadFeaturedImage() {
     if (!selectedFeaturedImage) {
-      setError("Choose a featured image to upload.");
+      const msg = "Choose a featured image file first.";
+      setFeaturedImageError(msg);
+      setFeaturedImageStatus("");
+      setError(msg);
       return;
     }
-    if (!post.featuredImageAlt?.trim()) {
-      setError("Add alt text for the featured image before uploading.");
+
+    const validationError = validateArticleImageFile(selectedFeaturedImage);
+    if (validationError) {
+      setFeaturedImageError(validationError);
+      setFeaturedImageStatus("");
+      setError(validationError);
       return;
     }
 
     setUploadingFeaturedImage(true);
+    setFeaturedImageError("");
+    setFeaturedImageStatus("");
     setError("");
     setMessage("");
     try {
-      const formData = new FormData();
-      formData.set("file", selectedFeaturedImage);
-      const response = await fetch("/api/admin/media", {
-        method: "POST",
-        body: formData,
+      const uploadedUrl = await postArticleImageFile(selectedFeaturedImage);
+      const previewObjectUrl = URL.createObjectURL(selectedFeaturedImage);
+      createdObjectUrlsRef.current.push(previewObjectUrl);
+      setUploadedImagePreviews((current) => ({
+        ...current,
+        [uploadedUrl]: previewObjectUrl,
+      }));
+      setFallbackPreviewUrls((current) => {
+        if (!current[uploadedUrl]) return current;
+        const next = { ...current };
+        delete next[uploadedUrl];
+        return next;
       });
-      const result = await response.json();
-      if (!response.ok) {
-        throw new Error(result.error || "The featured image could not be uploaded.");
-      }
-      if (typeof result.url !== "string" || !isUploadedArticleImageUrl(result.url)) {
-        throw new Error("The featured image upload returned an invalid file path.");
-      }
 
-      setPost((current) => ({ ...current, featuredImage: result.url }));
+      setPost((current) => ({ ...current, featuredImage: uploadedUrl }));
       setSelectedFeaturedImage(null);
       if (featuredImageFileInputRef.current) {
         featuredImageFileInputRef.current.value = "";
       }
-      setMessage(
-        "Featured image uploaded separately; it has not been inserted into the article content.",
-      );
+      const successMessage = post.featuredImageAlt?.trim()
+        ? "Featured image uploaded separately; it has not been inserted into the article content."
+        : "Featured image uploaded. Add featured image alt text above before publishing.";
+      setFeaturedImageStatus(successMessage);
+      setMessage(successMessage);
     } catch (cause) {
-      setError(
+      const errorMessage =
         cause instanceof Error
           ? cause.message
-          : "The featured image could not be uploaded.",
-      );
+          : "The featured image could not be uploaded.";
+      setFeaturedImageError(errorMessage);
+      setError(errorMessage);
     } finally {
       setUploadingFeaturedImage(false);
     }
@@ -729,18 +775,30 @@ export default function AdminPage() {
                 </label>
                 <div className="form-wide featured-image-upload">
                   <label>
-                    Upload featured image
+                    Choose cover / featured image
                     <input
                       ref={featuredImageFileInputRef}
                       type="file"
                       accept="image/jpeg,image/png,image/webp,image/gif"
                       disabled={uploadingFeaturedImage}
                       onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (file) {
-                          setSelectedFeaturedImage(file);
-                          setError("");
+                        const file = event.target.files?.[0] ?? null;
+                        setFeaturedImageStatus("");
+                        if (!file) {
+                          setSelectedFeaturedImage(null);
+                          setFeaturedImageError("");
+                          return;
                         }
+                        const validationError = validateArticleImageFile(file);
+                        if (validationError) {
+                          setSelectedFeaturedImage(null);
+                          setFeaturedImageError(validationError);
+                          setError(validationError);
+                          return;
+                        }
+                        setSelectedFeaturedImage(file);
+                        setFeaturedImageError("");
+                        setError("");
                       }}
                     />
                   </label>
@@ -751,32 +809,55 @@ export default function AdminPage() {
                   )}
                   <button
                     type="button"
-                    className="kb-chip"
-                    disabled={
-                      uploadingFeaturedImage ||
-                      !selectedFeaturedImage ||
-                      !post.featuredImageAlt?.trim()
-                    }
+                    className="kb-chip featured-image-upload-btn"
+                    disabled={uploadingFeaturedImage || !selectedFeaturedImage}
                     onClick={() => void uploadFeaturedImage()}
                   >
                     {uploadingFeaturedImage
                       ? "Uploading featured image…"
                       : "Upload featured image"}
                   </button>
+                  {featuredImageError && (
+                    <p className="structured-image-error" role="alert">
+                      {featuredImageError}
+                    </p>
+                  )}
+                  {featuredImageStatus && (
+                    <p className="featured-image-status" role="status">
+                      {featuredImageStatus}
+                    </p>
+                  )}
                   <span className="media-help">
-                    Add featured image alt text above before uploading. JPEG, PNG, WebP,
-                    or GIF; max 8 MB. A 1200 × 630 landscape crop is recommended.
+                    JPEG, PNG, WebP, or GIF; max 8 MB. A 1200 × 630 landscape crop is
+                    recommended. Add alt text above before publishing.
                   </span>
                 </div>
                 {post.featuredImage && (
                   <div className="form-wide featured-image-preview">
                     <img
-                      src={post.featuredImage}
+                      src={resolveImagePreviewSrc(post.featuredImage)}
                       alt={post.featuredImageAlt ?? ""}
                       width={240}
                       height={126}
+                      onError={() => {
+                        if (post.featuredImage) {
+                          handleImagePreviewError(post.featuredImage);
+                        }
+                      }}
                     />
                     <span>Featured image preview — separate from article content.</span>
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={saving || uploadingFeaturedImage}
+                      onClick={() => {
+                        setPost((current) => ({ ...current, featuredImage: "" }));
+                        setFeaturedImageStatus("");
+                        setFeaturedImageError("");
+                      }}
+                    >
+                      Remove
+                    </button>
                   </div>
                 )}
                 <label>
@@ -966,12 +1047,13 @@ export default function AdminPage() {
                         return (
                           <div className="media-photo-item" key={image.url}>
                             <img
-                              src={image.url}
+                              src={resolveImagePreviewSrc(image.url)}
                               alt={image.alt}
                               width={42}
                               height={42}
                               loading="lazy"
                               decoding="async"
+                              onError={() => handleImagePreviewError(image.url)}
                             />
                             <span>{image.alt || "Uploaded photo"}</span>
                             <button

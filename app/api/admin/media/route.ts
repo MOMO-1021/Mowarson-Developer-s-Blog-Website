@@ -1,12 +1,55 @@
-import { getServerSession } from "next-auth";
-import { NextResponse } from "next/server";
-import { authOptions } from "@/lib/auth";
-import { deleteRepositoryImage, uploadRepositoryImage } from "@/lib/github-posts";
+import { type NextRequest, NextResponse } from "next/server";
+import { requireAdminSession } from "@/lib/auth";
+import {
+  deleteRepositoryImage,
+  readRepositoryImage,
+  uploadRepositoryImage,
+} from "@/lib/github-posts";
 
 export const runtime = "nodejs";
 
-export async function POST(request: Request) {
-  if (!(await getServerSession(authOptions))) {
+function errorResponse(error: unknown, fallbackMessage: string) {
+  const status =
+    error && typeof error === "object" && "status" in error
+      ? Number(error.status)
+      : 500;
+  const message = error instanceof Error ? error.message : fallbackMessage;
+  return NextResponse.json(
+    { error: message },
+    { status: Number.isInteger(status) && status >= 400 && status < 600 ? status : 500 },
+  );
+}
+
+export async function GET(request: NextRequest) {
+  if (!(await requireAdminSession(request))) {
+    return NextResponse.json({ error: "Sign in to manage posts." }, { status: 401 });
+  }
+
+  const url = request.nextUrl.searchParams.get("url") ?? "";
+  if (!url) {
+    return NextResponse.json({ error: "An uploaded image URL is required." }, { status: 400 });
+  }
+
+  try {
+    const image = await readRepositoryImage(url);
+    if (!image) {
+      return NextResponse.json({ error: "Image not found." }, { status: 404 });
+    }
+    return new NextResponse(new Uint8Array(image.bytes), {
+      status: 200,
+      headers: {
+        "Content-Type": image.contentType,
+        "Cache-Control": "private, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  } catch (error) {
+    return errorResponse(error, "The image could not be loaded.");
+  }
+}
+
+export async function POST(request: NextRequest) {
+  if (!(await requireAdminSession(request))) {
     return NextResponse.json({ error: "Sign in to manage posts." }, { status: 401 });
   }
 
@@ -32,21 +75,12 @@ export async function POST(request: Request) {
     );
     return NextResponse.json({ url });
   } catch (error) {
-    const status =
-      error && typeof error === "object" && "status" in error
-        ? Number(error.status)
-        : 500;
-    const message =
-      error instanceof Error ? error.message : "The image could not be uploaded.";
-    return NextResponse.json(
-      { error: message },
-      { status: Number.isInteger(status) && status >= 400 && status < 600 ? status : 500 },
-    );
+    return errorResponse(error, "The image could not be uploaded.");
   }
 }
 
-export async function DELETE(request: Request) {
-  if (!(await getServerSession(authOptions))) {
+export async function DELETE(request: NextRequest) {
+  if (!(await requireAdminSession(request))) {
     return NextResponse.json({ error: "Sign in to manage posts." }, { status: 401 });
   }
 
@@ -69,15 +103,6 @@ export async function DELETE(request: Request) {
     await deleteRepositoryImage(payload.url);
     return NextResponse.json({ deleted: true });
   } catch (error) {
-    const status =
-      error && typeof error === "object" && "status" in error
-        ? Number(error.status)
-        : 500;
-    const message =
-      error instanceof Error ? error.message : "The image could not be deleted.";
-    return NextResponse.json(
-      { error: message },
-      { status: Number.isInteger(status) && status >= 400 && status < 600 ? status : 500 },
-    );
+    return errorResponse(error, "The image could not be deleted.");
   }
 }
