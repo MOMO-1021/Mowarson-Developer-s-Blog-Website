@@ -1953,7 +1953,8 @@
   padding: 0 14px 14px;
 }
 
-.structured-editor-heading {
+.structured-editor-heading,
+.structured-editor-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -1965,7 +1966,8 @@
   background: #f8fafc;
 }
 
-.structured-editor-heading strong {
+.structured-editor-heading strong,
+.structured-editor-footer strong {
   color: #0f172a;
   font-size: 0.96rem;
 }

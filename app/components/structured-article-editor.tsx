@@ -1606,7 +1606,14 @@ export function StructuredArticleEditor({
     )[focusBlockIndex];
     if (!card) return;
     card.scrollIntoView({ behavior: "smooth", block: "center" });
-    card.querySelector<HTMLElement>("textarea, input")?.focus({ preventScroll: true });
+    const focusTarget =
+      card.querySelector<HTMLElement>(":scope > textarea") ??
+      card.querySelector<HTMLElement>(".structured-link-fields textarea") ??
+      card.querySelector<HTMLElement>(".structured-table-grid textarea") ??
+      card.querySelector<HTMLElement>(".structured-link-fields input") ??
+      card.querySelector<HTMLElement>("textarea") ??
+      card.querySelector<HTMLElement>("input");
+    focusTarget?.focus({ preventScroll: true });
     setFocusBlockIndex(null);
   }, [blocks, focusBlockIndex]);
 
@@ -2302,6 +2309,61 @@ export function StructuredArticleEditor({
     commit(nextBlocks);
   }
 
+  function renderBlockInsertionBar(placement: "top" | "bottom") {
+    const isBottom = placement === "bottom";
+    return (
+      <div
+        className={isBottom ? "structured-editor-footer" : "structured-editor-heading"}
+        data-placement={placement}
+      >
+        <label className="structured-add-block">
+          Position
+          <select
+            aria-label={
+              isBottom ? "Bottom block insertion position" : "Block insertion position"
+            }
+            value={insertPosition}
+            onChange={(event) =>
+              setInsertPosition(event.target.value as InsertPosition)
+            }
+          >
+            <option value="start">Start of article</option>
+            {blocks.map((block, index) => (
+              <option key={index} value={`after:${index}`}>
+                After block {String(index + 1).padStart(2, "0")} — {semanticLabel(block)}
+              </option>
+            ))}
+            <option value="end">End of article</option>
+          </select>
+        </label>
+        <label className="structured-add-block">
+          Add a block
+          <select
+            aria-label={isBottom ? "Add a block at bottom" : "Add a block"}
+            value=""
+            onChange={(event) => {
+              const type = event.target.value as BlockType;
+              if (!type) return;
+              addBlock(type);
+            }}
+          >
+            <option value="">Choose element…</option>
+            <option value="heading">Heading</option>
+            <option value="paragraph">Paragraph</option>
+            <option value="link">Link</option>
+            <option value="list">Bulleted list</option>
+            <option value="quote">Quote</option>
+            <option value="image">Image</option>
+            <option value="video">Video embed</option>
+            <option value="table">Table</option>
+            <option value="markdown">Markdown / embed</option>
+            <option value="group">Mixed content</option>
+          </select>
+        </label>
+      </div>
+    );
+  }
+
   return (
     <details className="structured-article-editor">
       <summary className="structured-editor-summary">
@@ -2312,49 +2374,7 @@ export function StructuredArticleEditor({
           New blocks go at the selected position (the end by default). Choose an element
           to add it, then edit its fields below.
         </p>
-        <div className="structured-editor-heading">
-          <label className="structured-add-block">
-            Position
-            <select
-              aria-label="Block insertion position"
-              value={insertPosition}
-              onChange={(event) =>
-                setInsertPosition(event.target.value as InsertPosition)
-              }
-            >
-              <option value="start">Start of article</option>
-              {blocks.map((block, index) => (
-                <option key={index} value={`after:${index}`}>
-                  After block {String(index + 1).padStart(2, "0")} — {semanticLabel(block)}
-                </option>
-              ))}
-              <option value="end">End of article</option>
-            </select>
-          </label>
-          <label className="structured-add-block">
-            Add a block
-            <select
-              value=""
-              onChange={(event) => {
-                const type = event.target.value as BlockType;
-                if (!type) return;
-                addBlock(type);
-              }}
-            >
-              <option value="">Choose element…</option>
-              <option value="heading">Heading</option>
-              <option value="paragraph">Paragraph</option>
-              <option value="link">Link</option>
-              <option value="list">Bulleted list</option>
-              <option value="quote">Quote</option>
-              <option value="image">Image</option>
-              <option value="video">Video embed</option>
-              <option value="table">Table</option>
-              <option value="markdown">Markdown / embed</option>
-              <option value="group">Mixed content</option>
-            </select>
-          </label>
-        </div>
+        {renderBlockInsertionBar("top")}
 
         {blocks.length === 0 ? (
           <p className="structured-editor-empty">
@@ -3495,6 +3515,7 @@ export function StructuredArticleEditor({
             ))}
           </ol>
         )}
+        {blocks.length > 0 && renderBlockInsertionBar("bottom")}
         <InfographicEditor
           body={body}
           format={format}
