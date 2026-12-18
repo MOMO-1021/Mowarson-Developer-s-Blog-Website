@@ -94,6 +94,16 @@ export async function generateMetadata({
     .flatMap(({ table }) => extractTableLinks(table).map((link) => link.text.trim()))
     .filter((label) => label.length >= 3 && !genericLinkLabels.has(label.toLowerCase()))
     .slice(0, 6);
+  const genericHeadingLabels = new Set(["key takeaways", "conclusion", "related links"]);
+  const sectionKeywords = extractHeadings(post.body)
+    .filter(
+      (heading) =>
+        heading.level === 2 &&
+        heading.text.length >= 3 &&
+        !genericHeadingLabels.has(heading.text.toLowerCase()),
+    )
+    .map((heading) => heading.text)
+    .slice(0, 6);
   const keywords = Array.from(
     new Set([
       categoryLabel,
@@ -102,6 +112,7 @@ export async function generateMetadata({
       ...mentionedTermNames,
       ...tableHeaderKeywords,
       ...tableLinkKeywords,
+      ...sectionKeywords,
       "North-East India",
       "North-East Indian Business Founders",
       "SEO-Optimized Website",
@@ -336,9 +347,14 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
           <aside className="post-aside" aria-label="Article navigation">
             {headings.length > 0 && (
-              <div className="toc-box">
-                <h2>In this article</h2>
-                <nav className="toc-nav" aria-label="Table of contents">
+              <div className="toc-box" id="table-of-contents">
+                <h2 id="toc-heading">In this article</h2>
+                <nav
+                  className="toc-nav"
+                  aria-label="Table of contents"
+                  aria-labelledby="toc-heading"
+                  tabIndex={0}
+                >
                   {headings.map((h) => (
                     <a
                       key={h.id}

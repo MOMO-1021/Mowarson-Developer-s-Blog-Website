@@ -1,3 +1,5 @@
+import { extractArticleText } from "./article-markdown-text";
+
 export const postCategories = [
   "web-design",
   "search-engine-optimization",
@@ -140,6 +142,29 @@ export function headingToId(text: string): string {
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+}
+
+export function extractHeadings(markdown: string): TocHeading[] {
+  const headings: TocHeading[] = [];
+  const lines = markdown.split(/\r?\n/);
+  let inCodeFence = false;
+
+  for (const line of lines) {
+    if (/^```/.test(line.trim())) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+    const match = line.match(/^(#{2,3})\s+(.+)$/);
+    if (!match) continue;
+    const level = match[1].length as 2 | 3;
+    const text = extractArticleText(match[2]);
+    const id = headingToId(text);
+    if (text && id) {
+      headings.push({ id, text, level });
+    }
+  }
+  return headings;
 }
 
 export function buildPrefixedSlug(title: string, category: PostCategory): string {

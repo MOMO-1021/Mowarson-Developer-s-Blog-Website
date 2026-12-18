@@ -1,5 +1,6 @@
 import { extractArticleText } from "@/lib/article-markdown-text";
 import { extractMarkdownTables, extractTableLinks } from "@/lib/article-tables";
+import { extractHeadings } from "@/lib/blog-taxonomy";
 import { getPublishedGlossaryTerms } from "@/lib/glossary";
 import { getPublishedPosts } from "@/lib/posts";
 import { getSiteUrl, siteDescription, siteName } from "@/lib/seo";
@@ -26,6 +27,12 @@ function formatTableSummary(markdown: string, siteUrl: string): string {
   return ` [Data tables: ${labels.join("; ")}]`;
 }
 
+function formatSectionSummary(markdown: string): string {
+  const headings = extractHeadings(markdown);
+  if (headings.length === 0) return "";
+  return ` [Sections: ${headings.map((heading) => heading.text).join(" > ")}]`;
+}
+
 export async function GET() {
   const siteUrl = getSiteUrl();
   const [posts, glossaryTerms] = await Promise.all([
@@ -35,7 +42,7 @@ export async function GET() {
   const articleLinks = posts
     .map(
       (post) =>
-        `- [${post.title}](${siteUrl}/articles/${post.slug}): ${post.excerpt.replace(/\s+/g, " ").trim()}${formatTableSummary(post.body, siteUrl)}`,
+        `- [${post.title}](${siteUrl}/articles/${post.slug}): ${post.excerpt.replace(/\s+/g, " ").trim()}${formatSectionSummary(post.body)}${formatTableSummary(post.body, siteUrl)}`,
     )
     .join("\n");
   const glossaryLinks = glossaryTerms

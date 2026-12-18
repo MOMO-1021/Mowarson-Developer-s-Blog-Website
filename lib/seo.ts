@@ -2,7 +2,12 @@ import type { BlogPost } from "@/lib/posts";
 import type { GlossaryTerm } from "@/lib/glossary";
 import { extractArticleText } from "@/lib/article-markdown-text";
 import { extractMarkdownTables, extractTableLinks } from "@/lib/article-tables";
-import { CATEGORY_META, FORMAT_LABELS, postCategories } from "@/lib/blog-taxonomy";
+import {
+  CATEGORY_META,
+  FORMAT_LABELS,
+  extractHeadings,
+  postCategories,
+} from "@/lib/blog-taxonomy";
 
 const defaultSiteUrl =
   "https://mowarsondeveloper-blog-website.netlify.app";
@@ -317,7 +322,24 @@ export function createArticleSchema(
   const siteUrl = getSiteUrl();
   const categoryLabel = CATEGORY_META[post.category].label;
   const formatLabel = post.format ? FORMAT_LABELS[post.format] : undefined;
+  const headings = extractHeadings(post.body);
   const tableParts = buildTableSchemaParts(post.body, url);
+  const tocNavigationElement =
+    headings.length > 0
+      ? {
+          "@type": "SiteNavigationElement",
+          "@id": `${url}#table-of-contents`,
+          name: "In this article",
+          url: `${url}#table-of-contents`,
+          hasPart: headings.map((heading, index) => ({
+            "@type": "WebPageElement",
+            "@id": `${url}#${heading.id}`,
+            name: heading.text,
+            url: `${url}#${heading.id}`,
+            position: index + 1,
+          })),
+        }
+      : null;
   const seenCitations = new Set<string>();
   const tableCitations = extractMarkdownTables(post.body)
     .flatMap(({ table }) => extractTableLinks(table))
@@ -362,6 +384,11 @@ export function createArticleSchema(
       "@type": "WebPage",
       "@id": url,
       primaryImageOfPage: socialImageObject,
+      ...(tocNavigationElement ? { hasPart: [tocNavigationElement] } : {}),
+    },
+    speakable: {
+      "@type": "SpeakableSpecification",
+      cssSelector: ["h1", ".post-dek", ".post-content h2", ".post-content h3"],
     },
     isPartOf: {
       "@id": `${getSiteUrl()}/#blog`,
