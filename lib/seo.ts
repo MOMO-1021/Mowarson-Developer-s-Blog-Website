@@ -120,10 +120,6 @@ const brandOrganization = {
   description:
     "Mowarson Developer helps ambitious business founders and entrepreneurs in North-East India improve online visibility so prospective customers can discover them, build trust, and become paying clients through SEO-optimized websites and monthly SEO packages, including Local Business SEO, Technical SEO, and SEO blogging.",
   url: "https://mowarsondeveloper.netlify.app/",
-  logo: {
-    "@type": "ImageObject",
-    url: "https://mowarsondeveloper.netlify.app/assets/favicon.png",
-  },
   areaServed: [
     { "@type": "Place", name: "North-East India" },
     { "@type": "Country", name: "India" },
@@ -139,9 +135,16 @@ const brandOrganization = {
 };
 
 function brandSchema() {
+  const siteUrl = getSiteUrl();
   return {
     ...brandOrganization,
-    "@id": `${getSiteUrl()}/#organization`,
+    "@id": `${siteUrl}/#organization`,
+    logo: {
+      "@type": "ImageObject",
+      url: `${siteUrl}/assets/mowarson-developer-logo.png`,
+      width: 1200,
+      height: 1200,
+    },
   };
 }
 
