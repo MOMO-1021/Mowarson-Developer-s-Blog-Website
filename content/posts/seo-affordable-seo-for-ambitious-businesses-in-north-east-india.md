@@ -47,16 +47,34 @@ Prices vary widely, so know the ranges before you take a quote.
 
 | Business type | Typical monthly cost | Source |
 | --- | --- | --- |
-| Single-location local SEO | ₹8,000–₹20,000 |  |
+| Single-location local SEO | ₹8,000–₹20,000 | [:text[qtcinfotech]{font="system" size="18" color="#1d4ed8" weight="400" italic="false"}](https://qtcinfotech.com/seo-services-cost-india/) |
+| Small business growth SEO | ₹25,000–₹75,000 | [:text[qtcinfotech]{font="system" size="18" color="#1d4ed8" weight="400" italic="false"}](https://qtcinfotech.com/seo-services-cost-india/) |
+| Small business (one city or state) | ₹15,000–₹32,000 | [:text[bebran]{font="system" size="18" color="#1d4ed8" weight="400" italic="false"}](https://bebran.com/blog/seo-cost-in-india) |
 
-## [Add: A relevant visual, example, or source here when it helps explain the section. Include descriptive alt text or a caption.]
+:text[Table: Indicative 2026 Indian agency pricing. Always request a custom proposal.]{font="system" size="18" weight="400" italic="true"}
 
-## Conclusion
+GST matters too. SEO services attract 18% GST, so a ₹30,000 retainer becomes ₹35,400 a month unless you can claim input tax credit. Budget for that from the start.
 
-[Write: In 80–150 words, restate the promise, summarize the transformation, and give the reader one clear next step. Introduce nothing new.]
+Example: A homestay in Meghalaya spends about ₹10,000 a month on local SEO. The work covers Google Business Profile, photos, review requests, and one tourism landing page. This is a typical scope for that price range, not a guaranteed result.
 
-## Related links
+## Services Worth Paying For
 
-- [Add: Descriptive link text](https://example.com)
-- [Add: Descriptive link text](https://example.com)
-- [Add: Descriptive link text](https://example.com)
+You don't need everything on day one. Prioritize these four.
+
+### Google Business Profile and local listings
+
+This is the highest-impact item for shops, clinics, hotels, and restaurants. Complete every field, add real photos, and ask happy customers for reviews. Keep your name, address, and phone number identical everywhere.
+
+### Core service and location pages
+
+Create one clear page per main service or location you serve. Use the words your customers use, including local place names. Add prices, contact options, and a WhatsApp or call button.
+
+### Mobile speed and basic technical fixes
+
+Many users in the region browse on mobile and may face slower connections. Compress images, simplify pages, and fix broken links. These are often one-time fixes that suit a smaller budget.
+
+### Honest authority building
+
+Earn mentions from local business associations, tourism boards, news sites, and partner businesses. Avoid bulk link packages, which can hurt more than help.
+
+## How to Choose a Provider
