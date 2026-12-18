@@ -6,7 +6,7 @@ excerpt: >-
 category: search-engine-optimization
 date: '2026-12-18'
 readingTime: 5
-draft: true
+draft: false
 metaTitle: Affordable SEO for Ambitious Businesses in North East India
 metaDescription: >-
   Blog on Affordable SEO for Ambitious Businesses in NE, India so that you know
@@ -109,4 +109,4 @@ Affordable SEO gives ambitious North East businesses a real chance to be found b
 - [:text[Google Search Central: SEO Starter Guide]{font="system" size="18" color="#1d4ed8" weight="400" italic="false"}](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
 - [:text[Why your business needs a SEO Optimized Website?]{font="system" size="18" color="#1d4ed8" weight="400" italic="false"}](https://mowarsondeveloper-blog-website.netlify.app/articles/seo-why-your-business-needs-a-seo-optimized-website)
 
-**:text[Source note]{font="system" size="19" color="#1d4ed8" weight="400" italic="false"}**: Pricing comes from agency pricing guides published in 2026, which are indicative and vary by provider.
+**:text[Source note]{font="system" size="20" weight="600" italic="false"}**: Pricing comes from agency pricing guides published in 2026, which are indicative and vary by provider.
