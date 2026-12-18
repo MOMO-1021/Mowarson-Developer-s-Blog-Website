@@ -49,7 +49,11 @@ export const metadata: Metadata = {
     url: "/",
     images: [
       {
-        url: "/assets/mowarson.jpg",
+        url: "/social-image.jpg",
+        secureUrl: `${getSiteUrl()}/social-image.jpg`,
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
         alt: "Mowarson Developer — SEO Web Developer for North-East India",
       },
     ],
@@ -60,7 +64,15 @@ export const metadata: Metadata = {
     creator: "@MowarsonDev",
     title: "The Mowarson Developer Journal — Web Design & SEO for North-East India",
     description: siteDescription,
-    images: ["/assets/mowarson.jpg"],
+    images: [
+      {
+        url: "/social-image.jpg",
+        alt: "Mowarson Developer — SEO Web Developer for North-East India",
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
+      },
+    ],
   },
   robots: {
     index: true,

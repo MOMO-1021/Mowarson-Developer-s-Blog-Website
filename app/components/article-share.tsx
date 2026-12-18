@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 
 interface ArticleShareProps {
+  slug?: string;
   title: string;
   url?: string;
+  socialImageUrl?: string;
 }
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -43,12 +45,24 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
   return copied;
 }
 
-export function ArticleShare({ title, url }: ArticleShareProps) {
+function isMobileShareDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
+export function ArticleShare({
+  slug,
+  title,
+  url,
+  socialImageUrl,
+}: ArticleShareProps) {
   const [shareUrl, setShareUrl] = useState(url || "");
   const [message, setMessage] = useState("");
-  const [showInstagramLink, setShowInstagramLink] = useState(false);
+  const [showInstagramPanel, setShowInstagramPanel] = useState(false);
   const [showManualUrl, setShowManualUrl] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [captionCopied, setCaptionCopied] = useState(false);
+  const [canMobileNativeShare, setCanMobileNativeShare] = useState(false);
   const resetTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -59,6 +73,10 @@ export function ArticleShare({ title, url }: ArticleShareProps) {
       setShareUrl(url);
     }
 
+    setCanMobileNativeShare(
+      isMobileShareDevice() && typeof navigator.share === "function",
+    );
+
     return () => {
       if (resetTimerRef.current !== null) {
         window.clearTimeout(resetTimerRef.current);
@@ -66,17 +84,20 @@ export function ArticleShare({ title, url }: ArticleShareProps) {
     };
   }, [url]);
 
-  function scheduleMessageReset(clearExtras = true) {
+  function clearResetTimer() {
     if (resetTimerRef.current !== null) {
       window.clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
     }
+  }
+
+  function scheduleMessageReset() {
+    clearResetTimer();
     resetTimerRef.current = window.setTimeout(() => {
       setCopied(false);
+      setCaptionCopied(false);
       setMessage("");
-      if (clearExtras) {
-        setShowInstagramLink(false);
-        setShowManualUrl(false);
-      }
+      setShowManualUrl(false);
     }, 6000);
   }
 
@@ -94,6 +115,7 @@ export function ArticleShare({ title, url }: ArticleShareProps) {
   const encodedUrl = encodeURIComponent(resolvedUrl);
   const encodedTitle = encodeURIComponent(title);
   const encodedWhatsAppText = encodeURIComponent(`${title} — ${resolvedUrl}`);
+  const instagramDownloadName = slug ? `${slug}-instagram-card.jpg` : "article-instagram-card.jpg";
 
   const shareTargets = [
     {
@@ -123,40 +145,65 @@ export function ArticleShare({ title, url }: ArticleShareProps) {
     },
   ];
 
-  async function shareToInstagram() {
+  async function triggerMobileNativeShare() {
     const targetUrl = getLiveShareUrl();
-    setShowInstagramLink(false);
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function") {
+      return false;
+    }
+    try {
+      await navigator.share({ title, text: title, url: targetUrl });
+      setMessage("Share sheet opened — choose Instagram to share.");
+      return true;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return false;
+      }
+      return false;
+    }
+  }
+
+  async function shareToInstagram() {
+    clearResetTimer();
+    const targetUrl = getLiveShareUrl();
+    setCopied(false);
+    setCaptionCopied(false);
     setShowManualUrl(false);
 
-    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-      try {
-        await navigator.share({ title, text: title, url: targetUrl });
-        setMessage("Share sheet opened.");
-        scheduleMessageReset();
-        return;
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") {
-          return;
-        }
-      }
-    }
-
     const didCopy = await copyTextToClipboard(targetUrl);
-    setShowInstagramLink(true);
+    setShowInstagramPanel(true);
+
     if (didCopy) {
-      setMessage("Link copied! Paste it into your Instagram bio, Story link, or DM.");
-      scheduleMessageReset(false);
+      setMessage(
+        "Link copied! Paste it into an Instagram DM, Story Link sticker, or bio.",
+      );
     } else {
       setShowManualUrl(true);
       setMessage("Copy this link and paste it into Instagram:");
-      scheduleMessageReset(false);
+    }
+
+    if (canMobileNativeShare) {
+      await triggerMobileNativeShare();
+    }
+  }
+
+  async function copyInstagramCaption() {
+    clearResetTimer();
+    const targetUrl = getLiveShareUrl();
+    const didCopy = await copyTextToClipboard(`${title}\n\nRead here: ${targetUrl}`);
+    if (didCopy) {
+      setCaptionCopied(true);
+      setMessage("Caption and link copied! Paste them into your Instagram post or DM.");
+    } else {
+      setShowManualUrl(true);
+      setMessage("Copy this article link for Instagram:");
     }
   }
 
   async function copyLink() {
     const targetUrl = getLiveShareUrl();
-    setShowInstagramLink(false);
+    setShowInstagramPanel(false);
     setShowManualUrl(false);
+    setCaptionCopied(false);
     const didCopy = await copyTextToClipboard(targetUrl);
     if (didCopy) {
       setCopied(true);
@@ -165,7 +212,6 @@ export function ArticleShare({ title, url }: ArticleShareProps) {
     } else {
       setShowManualUrl(true);
       setMessage("Copy this article link:");
-      scheduleMessageReset(false);
     }
   }
 
@@ -184,7 +230,13 @@ export function ArticleShare({ title, url }: ArticleShareProps) {
             {target.label}
           </a>
         ))}
-        <button type="button" onClick={() => void shareToInstagram()}>
+        <button
+          type="button"
+          aria-expanded={showInstagramPanel}
+          aria-label="Share this article on Instagram"
+          className={showInstagramPanel ? "is-active" : undefined}
+          onClick={() => void shareToInstagram()}
+        >
           Instagram
         </button>
         <button type="button" onClick={() => void copyLink()}>
@@ -205,18 +257,77 @@ export function ArticleShare({ title, url }: ArticleShareProps) {
                 onClick={(event) => event.currentTarget.select()}
               />
             )}
-            {showInstagramLink && (
-              <a
-                href="https://www.instagram.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open Instagram ↗
-              </a>
-            )}
           </div>
         )}
       </div>
+      {showInstagramPanel && (
+        <div className="share-instagram-panel" role="region" aria-label="Share on Instagram">
+          <div className="share-instagram-head">
+            <strong>Share on Instagram</strong>
+            <button
+              type="button"
+              className="share-instagram-close"
+              aria-label="Close Instagram share options"
+              onClick={() => {
+                setShowInstagramPanel(false);
+                setShowManualUrl(false);
+                setMessage("");
+                setCaptionCopied(false);
+              }}
+            >
+              Close
+            </button>
+          </div>
+          <p>
+            Instagram doesn&apos;t support direct web URL share links, so we copied the
+            article link for you. Send it in a DM, add it as a Story Link sticker, or
+            paste it in your bio.
+          </p>
+          <div className="share-instagram-actions">
+            <a
+              href="https://www.instagram.com/direct/inbox/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="share-instagram-btn is-primary"
+            >
+              Open Instagram DMs ↗
+            </a>
+            <a
+              href="https://www.instagram.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="share-instagram-btn"
+            >
+              Open Instagram ↗
+            </a>
+            <button
+              type="button"
+              className="share-instagram-btn"
+              onClick={() => void copyInstagramCaption()}
+            >
+              {captionCopied ? "Caption copied!" : "Copy caption & link"}
+            </button>
+            {socialImageUrl && (
+              <a
+                href={socialImageUrl}
+                download={instagramDownloadName}
+                className="share-instagram-btn"
+              >
+                Download Story / Post image
+              </a>
+            )}
+            {canMobileNativeShare && (
+              <button
+                type="button"
+                className="share-instagram-btn"
+                onClick={() => void triggerMobileNativeShare()}
+              >
+                Share via Instagram app
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

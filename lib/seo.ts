@@ -153,7 +153,28 @@ function glossaryUrl(slug?: string): string {
   return `${getSiteUrl()}/glossary${slug ? `/${slug}` : ""}`;
 }
 
+export function getSiteSocialImageUrl(): string {
+  return `${getSiteUrl()}/social-image.jpg`;
+}
+
+export function getArticleSocialImageUrl(
+  post: Pick<BlogPost, "slug" | "featuredImage">,
+): { url: string; isGeneratedJpeg: boolean } {
+  if (post.featuredImage && /^https?:\/\//i.test(post.featuredImage)) {
+    return { url: post.featuredImage, isGeneratedJpeg: false };
+  }
+  return {
+    url: `${getSiteUrl()}/articles/${post.slug}/social-image.jpg`,
+    isGeneratedJpeg: true,
+  };
+}
+
+export function getGlossarySocialImageUrl(slug: string): string {
+  return `${getSiteUrl()}/glossary/${slug}/social-image.jpg`;
+}
+
 export function createWebsiteSchema() {
+  const socialImageUrl = getSiteSocialImageUrl();
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
@@ -162,6 +183,13 @@ export function createWebsiteSchema() {
     description: siteDescription,
     url: getSiteUrl(),
     inLanguage: "en-IN",
+    image: {
+      "@type": "ImageObject",
+      url: socialImageUrl,
+      width: 1200,
+      height: 630,
+      caption: `${siteName} — Web Design & SEO for North-East India`,
+    },
     publisher: brandSchema(),
   };
 }
@@ -176,6 +204,13 @@ export function createGlossaryIndexSchema(terms: GlossaryTerm[]) {
       "Plain-language definitions for technical and SEO terms used in the Mowarson Developer Journal for ambitious business founders and entrepreneurs in North-East India.",
     url: glossaryUrl(),
     inLanguage: "en-IN",
+    image: {
+      "@type": "ImageObject",
+      url: getSiteSocialImageUrl(),
+      width: 1200,
+      height: 630,
+      caption: "Mowarson Developer Technical Glossary",
+    },
     publisher: brandSchema(),
     hasDefinedTerm: terms.map((term) => ({
       "@type": "DefinedTerm",
@@ -190,6 +225,13 @@ export function createGlossaryIndexSchema(terms: GlossaryTerm[]) {
 export function createDefinedTermSchema(term: GlossaryTerm) {
   const url = glossaryUrl(term.slug);
   const tableParts = buildTableSchemaParts(term.body, url);
+  const socialImage = {
+    "@type": "ImageObject",
+    url: getGlossarySocialImageUrl(term.slug),
+    width: 1200,
+    height: 630,
+    caption: `${term.term} — Mowarson Developer Glossary`,
+  };
 
   return {
     "@context": "https://schema.org",
@@ -198,23 +240,21 @@ export function createDefinedTermSchema(term: GlossaryTerm) {
     name: term.term,
     description: term.description,
     url,
+    image: socialImage,
     inDefinedTermSet: {
       "@type": "DefinedTermSet",
       "@id": `${glossaryUrl()}#defined-terms`,
       name: "Technical Glossary",
       url: glossaryUrl(),
     },
-    ...(tableParts.length > 0
-      ? {
-          subjectOf: {
-            "@type": "WebPage",
-            "@id": url,
-            name: `${term.term} meaning`,
-            url,
-            hasPart: tableParts,
-          },
-        }
-      : {}),
+    subjectOf: {
+      "@type": "WebPage",
+      "@id": url,
+      name: `${term.term} meaning`,
+      url,
+      primaryImageOfPage: socialImage,
+      ...(tableParts.length > 0 ? { hasPart: tableParts } : {}),
+    },
   };
 }
 
@@ -236,19 +276,22 @@ export function createBlogSchema(posts: BlogPost[]) {
     blogPost: posts.map((post) => {
       const url = articleUrl(post.slug);
       const tableParts = buildTableSchemaParts(post.body, url);
+      const socialImage = getArticleSocialImageUrl(post);
       return {
         "@type": "BlogPosting",
         "@id": `${url}#article`,
         headline: post.title,
         ...(post.metaTitle ? { alternativeHeadline: post.metaTitle } : {}),
         description: post.metaDescription || post.excerpt,
-        ...(post.featuredImage
+        image: socialImage.isGeneratedJpeg
           ? {
-              image: post.featuredImage.startsWith("/")
-                ? `${getSiteUrl()}${post.featuredImage}`
-                : post.featuredImage,
+              "@type": "ImageObject",
+              url: socialImage.url,
+              width: 1200,
+              height: 630,
+              caption: post.featuredImageAlt || post.title,
             }
-          : {}),
+          : socialImage.url,
         url,
         articleSection: CATEGORY_META[post.category].label,
         datePublished: post.date,
@@ -289,6 +332,17 @@ export function createArticleSchema(
       ...mentionedTerms.map((term) => term.term),
     ]),
   );
+  const socialImage = getArticleSocialImageUrl(post);
+  const socialImageObject = {
+    "@type": "ImageObject",
+    url: socialImage.url,
+    ...(socialImage.isGeneratedJpeg ? { width: 1200, height: 630 } : {}),
+    caption: post.featuredImageAlt || post.title,
+  };
+  const articleImages =
+    post.featuredImage && post.featuredImage.startsWith("/")
+      ? [socialImageObject, `${siteUrl}${post.featuredImage}`]
+      : [socialImageObject];
 
   return {
     "@context": "https://schema.org",
@@ -297,17 +351,12 @@ export function createArticleSchema(
     headline: post.title,
     alternativeHeadline: post.metaTitle || undefined,
     description: post.metaDescription || post.excerpt,
-    ...(post.featuredImage
-      ? {
-          image: post.featuredImage.startsWith("/")
-            ? `${getSiteUrl()}${post.featuredImage}`
-            : post.featuredImage,
-        }
-      : {}),
+    image: articleImages.length === 1 ? articleImages[0] : articleImages,
     url,
     mainEntityOfPage: {
       "@type": "WebPage",
       "@id": url,
+      primaryImageOfPage: socialImageObject,
     },
     isPartOf: {
       "@id": `${getSiteUrl()}/#blog`,

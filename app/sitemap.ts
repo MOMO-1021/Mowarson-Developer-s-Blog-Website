@@ -2,7 +2,11 @@ import type { MetadataRoute } from "next";
 import { extractMarkdownImageUrls } from "@/lib/article-media";
 import { getPublishedGlossaryTerms } from "@/lib/glossary";
 import { getPublishedPosts } from "@/lib/posts";
-import { getSiteUrl } from "@/lib/seo";
+import {
+  getArticleSocialImageUrl,
+  getGlossarySocialImageUrl,
+  getSiteUrl,
+} from "@/lib/seo";
 
 // Cache the sitemap at build time; revalidate every 24 hours.
 export const revalidate = 86400;
@@ -55,8 +59,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.7,
     },
     ...posts.map((post) => {
+      const socialImage = getArticleSocialImageUrl(post);
       const rawImages = [
         ...(post.featuredImage ? [post.featuredImage] : []),
+        socialImage.url,
         ...extractMarkdownImageUrls(post.body),
       ];
       const images = Array.from(
@@ -80,6 +86,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: new Date(`${term.updated}T00:00:00Z`),
       changeFrequency: "monthly" as const,
       priority: 0.6,
+      images: [getGlossarySocialImageUrl(term.slug)],
     })),
   ];
 }

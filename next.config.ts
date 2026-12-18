@@ -41,6 +41,25 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Generated 1200x630 JPEG social preview images for crawlers.
+        source: "/:path*/social-image.jpg",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
+          },
+        ],
+      },
+      {
+        source: "/social-image.jpg",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
+          },
+        ],
+      },
+      {
         // Broad security + performance headers for all pages.
         source: "/(.*)",
         headers: [

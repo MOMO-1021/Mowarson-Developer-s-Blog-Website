@@ -18,7 +18,13 @@ import {
   getPublishedPost,
   getPublishedPosts,
 } from "@/lib/posts";
-import { createArticleSchema, createBreadcrumbSchema, getSiteUrl, siteName } from "@/lib/seo";
+import {
+  createArticleSchema,
+  createBreadcrumbSchema,
+  getArticleSocialImageUrl,
+  getSiteUrl,
+  siteName,
+} from "@/lib/seo";
 import { extractMarkdownTables, extractTableLinks } from "@/lib/article-tables";
 import { extractArticleText } from "@/lib/article-markdown-text";
 
@@ -43,12 +49,34 @@ export async function generateMetadata({
   const pageTitle = post.metaTitle || post.title;
   const pageDescription = post.metaDescription || post.excerpt;
   const canonicalUrl = `${getSiteUrl()}/articles/${post.slug}`;
-  const ogImageUrl = post.featuredImage
-    ? post.featuredImage.startsWith("/")
-      ? `${getSiteUrl()}${post.featuredImage}`
-      : post.featuredImage
-    : `${getSiteUrl()}/assets/mowarson.jpg`;
+  const socialImage = getArticleSocialImageUrl(post);
+  const ogImageUrl = socialImage.url;
   const ogImageAlt = post.featuredImageAlt || post.title;
+  const ogImageMeta = socialImage.isGeneratedJpeg
+    ? {
+        url: ogImageUrl,
+        secureUrl: ogImageUrl,
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
+        alt: ogImageAlt,
+      }
+    : {
+        url: ogImageUrl,
+        alt: ogImageAlt,
+      };
+  const twitterImageMeta = socialImage.isGeneratedJpeg
+    ? {
+        url: ogImageUrl,
+        alt: ogImageAlt,
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
+      }
+    : {
+        url: ogImageUrl,
+        alt: ogImageAlt,
+      };
   const categoryLabel = CATEGORY_META[post.category]?.label ?? post.category;
   const formatLabel = post.format ? FORMAT_LABELS[post.format] : undefined;
   const glossaryTerms = await getPublishedGlossaryTerms();
@@ -117,12 +145,7 @@ export async function generateMetadata({
       section: categoryLabel,
       tags: keywords,
       authors: ["Mowarson Developer"],
-      images: [
-        {
-          url: ogImageUrl,
-          alt: ogImageAlt,
-        },
-      ],
+      images: [ogImageMeta],
     },
     twitter: {
       card: "summary_large_image",
@@ -130,7 +153,7 @@ export async function generateMetadata({
       creator: "@MowarsonDev",
       title: pageTitle,
       description: pageDescription,
-      images: [ogImageUrl],
+      images: [twitterImageMeta],
     },
   };
 }
@@ -292,8 +315,10 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             </section>
             <ArticleComments slug={post.slug} />
             <ArticleShare
+              slug={post.slug}
               title={post.title}
               url={`${getSiteUrl()}/articles/${post.slug}`}
+              socialImageUrl={`/articles/${post.slug}/social-image.jpg`}
             />
             <div className="post-end">
               <p>Want more customers across North-East India to find your business online?</p>

@@ -379,7 +379,8 @@
 }
 
 .share-buttons button:hover,
-.share-buttons a:hover {
+.share-buttons a:hover,
+.share-buttons button.is-active {
   border-color: #bfdbfe;
   background: var(--blue-tint);
   color: var(--blue-dark);
@@ -413,6 +414,85 @@
 .share-feedback a {
   font-weight: 650;
   text-decoration: underline;
+}
+
+.share-instagram-panel {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid #dbeafe;
+  border-radius: 14px;
+  background: #f8fafc;
+}
+
+.share-instagram-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.share-instagram-head strong {
+  color: var(--ink);
+  font-size: 0.88rem;
+}
+
+.share-instagram-close {
+  padding: 4px 10px;
+  border: 1px solid #dfe6ef;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.share-instagram-panel p {
+  margin: 0;
+  color: var(--body);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.share-instagram-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.share-instagram-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
+  border: 1px solid #dfe6ef;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--heading);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.share-instagram-btn.is-primary {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+
+.share-instagram-btn:hover {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.share-instagram-btn.is-primary:hover {
+  border-color: #1d4ed8;
+  background: #1d4ed8;
+  color: #fff;
 }
 
 .article-comments {

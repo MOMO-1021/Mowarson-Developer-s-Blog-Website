@@ -32,7 +32,11 @@ export const metadata: Metadata = {
     url: `${getSiteUrl()}/glossary`,
     images: [
       {
-        url: "/assets/mowarson.jpg",
+        url: "/social-image.jpg",
+        secureUrl: `${getSiteUrl()}/social-image.jpg`,
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
         alt: "Mowarson Developer Technical Glossary",
       },
     ],
@@ -43,7 +47,15 @@ export const metadata: Metadata = {
     creator: "@MowarsonDev",
     title: "Technical & SEO Glossary for North-East India Founders — Mowarson Developer",
     description: glossaryDescription,
-    images: ["/assets/mowarson.jpg"],
+    images: [
+      {
+        url: "/social-image.jpg",
+        alt: "Mowarson Developer Technical Glossary",
+        width: 1200,
+        height: 630,
+        type: "image/jpeg",
+      },
+    ],
   },
 };
 

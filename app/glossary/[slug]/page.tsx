@@ -13,7 +13,13 @@ import {
   getPublishedGlossaryTerm,
   getPublishedGlossaryTerms,
 } from "@/lib/glossary";
-import { createBreadcrumbSchema, createDefinedTermSchema, getSiteUrl, siteName } from "@/lib/seo";
+import {
+  createBreadcrumbSchema,
+  createDefinedTermSchema,
+  getGlossarySocialImageUrl,
+  getSiteUrl,
+  siteName,
+} from "@/lib/seo";
 
 interface GlossaryTermPageProps {
   params: Promise<{ slug: string }>;
@@ -61,6 +67,9 @@ export async function generateMetadata({
     ]),
   );
 
+  const socialImageUrl = getGlossarySocialImageUrl(term.slug);
+  const socialImageAlt = `${term.term} — Mowarson Developer Glossary`;
+
   return {
     title: `${term.term} meaning`,
     description: term.description,
@@ -98,8 +107,12 @@ export async function generateMetadata({
       authors: ["Mowarson Developer"],
       images: [
         {
-          url: `${getSiteUrl()}/assets/mowarson.jpg`,
-          alt: `${term.term} — Mowarson Developer Glossary`,
+          url: socialImageUrl,
+          secureUrl: socialImageUrl,
+          width: 1200,
+          height: 630,
+          type: "image/jpeg",
+          alt: socialImageAlt,
         },
       ],
     },
@@ -109,7 +122,15 @@ export async function generateMetadata({
       creator: "@MowarsonDev",
       title: `${term.term} meaning`,
       description: term.description,
-      images: [`${getSiteUrl()}/assets/mowarson.jpg`],
+      images: [
+        {
+          url: socialImageUrl,
+          alt: socialImageAlt,
+          width: 1200,
+          height: 630,
+          type: "image/jpeg",
+        },
+      ],
     },
   };
 }
