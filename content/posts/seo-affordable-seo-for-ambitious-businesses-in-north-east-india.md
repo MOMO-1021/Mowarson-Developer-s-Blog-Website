@@ -87,3 +87,13 @@ You can hire a local freelancer, a regional agency, or a metro agency. Ask each 
 - What is the minimum contract, and how do I exit?
 
 Red flags include guaranteed rankings, secret methods, and refusing to share reports. If a provider promises page one within weeks for competitive terms, walk away.
+
+## A Phased Plan for Your Budget
+
+| Phase | Months | Focus | Goal |
+| --- | --- | --- | --- |
+| Foundation | 1–2 | Business profile, audit, technical fixes | Be findable locally |
+| Growth | 3–5 | Service pages, reviews, local content | More calls and enquiries |
+| Scale | 6+ | Links, new locations, English and local-language content | Wider reach |
+
+:text[Table: Start small and expand as results come in.]{font="system" size="18" weight="400" italic="true"}
