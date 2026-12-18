@@ -97,3 +97,14 @@ Red flags include guaranteed rankings, secret methods, and refusing to share rep
 | Scale | 6+ | Links, new locations, English and local-language content | Wider reach |
 
 :text[Table: Start small and expand as results come in.]{font="system" size="18" weight="400" italic="true"}
+
+Track enquiries from search, not just rankings. Count calls, WhatsApp messages, bookings, and form submissions, and review them monthly. Judge the strategy over three to six months.
+
+## Conclusion
+
+Affordable SEO gives ambitious North East businesses a real chance to be found by customers who are already searching. Focus your budget on Google Business Profile, strong service pages, mobile speed, and honest authority building. Remember to include GST in your budget, and compare providers on deliverables rather than promises. Start with a short, scoped plan, measure calls and bookings, and grow your spend only when results justify it.
+
+## Related links
+
+- [:text[Google Search Central: SEO Starter Guide]{font="system" size="18" color="#1d4ed8" weight="400" italic="false"}](https://developers.google.com/search/docs/fundamentals/seo-starter-guide)
+- [:text[Why your business needs a SEO Optimized Website?]{font="system" size="18" color="#1d4ed8" weight="400" italic="false"}](https://mowarsondeveloper-blog-website.netlify.app/articles/seo-why-your-business-needs-a-seo-optimized-website)
