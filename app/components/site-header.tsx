@@ -45,8 +45,8 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <div className="container header-inner">
-        <Link className="logo" href="/" aria-label="Mowarson Developer home">
-          Mowarson <span>Developer</span>
+        <Link className="logo" href="/" aria-label="MowarsonDeveloper home">
+          Mowarson<span>Developer</span>
         </Link>
         <button
           className="menu-toggle"

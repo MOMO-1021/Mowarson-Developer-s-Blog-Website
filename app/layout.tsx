@@ -27,6 +27,7 @@ export const metadata: Metadata = {
     "Technical SEO",
     "Ambitious Business Founders",
     "Mowarson Developer",
+    "MowarsonDeveloper",
   ],
   authors: [
     {

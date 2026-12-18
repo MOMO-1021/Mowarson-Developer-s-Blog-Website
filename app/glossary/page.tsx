@@ -19,6 +19,7 @@ export const metadata: Metadata = {
     "North-East India SEO",
     "Web Design Terms",
     "Mowarson Developer",
+    "MowarsonDeveloper",
   ],
   alternates: {
     canonical: `${getSiteUrl()}/glossary`,

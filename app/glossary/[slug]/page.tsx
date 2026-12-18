@@ -64,6 +64,7 @@ export async function generateMetadata({
       "Technical Glossary",
       "North-East India",
       "Mowarson Developer",
+      "MowarsonDeveloper",
     ]),
   );
 

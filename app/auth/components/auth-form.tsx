@@ -127,8 +127,8 @@ export function AuthForm({ view, token, invalidToken = false }: AuthFormProps) {
   return (
     <main className="auth-page">
       <section className="auth-card" aria-labelledby="auth-heading">
-        <Link className="logo" href="/" aria-label="Mowarson Developer Journal">
-          Mowarson <span>Developer</span>
+        <Link className="logo" href="/" aria-label="MowarsonDeveloper — The Mowarson Developer Journal">
+          Mowarson<span>Developer</span>
         </Link>
         <p className="eyebrow"><span className="eyebrow-dot" /> Reader account</p>
         <h1 id="auth-heading">{copy.title}</h1>

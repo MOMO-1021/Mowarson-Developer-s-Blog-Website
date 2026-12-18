@@ -106,6 +106,7 @@ export async function generateMetadata({
       "North-East Indian Business Founders",
       "SEO-Optimized Website",
       "Mowarson Developer",
+      "MowarsonDeveloper",
     ]),
   );
 

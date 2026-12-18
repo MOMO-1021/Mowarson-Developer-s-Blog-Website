@@ -117,6 +117,7 @@ export function createBreadcrumbSchema(
 const brandOrganization = {
   "@type": "Organization",
   name: "Mowarson Developer",
+  alternateName: "MowarsonDeveloper",
   description:
     "Mowarson Developer helps ambitious business founders and entrepreneurs in North-East India improve online visibility so prospective customers can discover them, build trust, and become paying clients through SEO-optimized websites and monthly SEO packages, including Local Business SEO, Technical SEO, and SEO blogging.",
   url: "https://mowarsondeveloper.netlify.app/",
@@ -144,6 +145,7 @@ function brandSchema() {
       url: `${siteUrl}/assets/mowarson-developer-logo.png`,
       width: 1200,
       height: 1200,
+      caption: "MowarsonDeveloper — Mowarson Developer logo",
     },
   };
 }

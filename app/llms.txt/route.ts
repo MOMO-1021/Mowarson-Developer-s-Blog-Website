@@ -51,7 +51,7 @@ export async function GET() {
 
 ## About
 
-The journal shares practical guidance on web design and SEO to help ambitious business founders and entrepreneurs in North-East India improve online visibility, earn trust, and win clients. Articles include structured guides, data tables, visual infographics, and linked technical glossary definitions.
+The journal (MowarsonDeveloper / Mowarson Developer) shares practical guidance on web design and SEO to help ambitious business founders and entrepreneurs in North-East India improve online visibility, earn trust, and win clients. Articles include structured guides, data tables, visual infographics, and linked technical glossary definitions.
 
 ## Articles
 

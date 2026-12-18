@@ -536,7 +536,7 @@ export default function AdminPage() {
     return (
       <main className="admin-page">
         <div className="admin-topbar">
-          <a className="logo" href="/">Mowarson <span>Developer</span></a>
+          <a className="logo" href="/">Mowarson<span>Developer</span></a>
           <a href="/">View blog</a>
         </div>
         <section className="admin-login">
@@ -574,7 +574,7 @@ export default function AdminPage() {
   return (
     <main className="admin-page">
       <div className="admin-topbar">
-        <a className="logo" href="/">Mowarson <span>Developer</span></a>
+        <a className="logo" href="/">Mowarson<span>Developer</span></a>
         <div className="admin-account">
           <span>Signed in as {session.user?.name || "blog editor"}</span>
           <button className="text-button" type="button" onClick={() => signOut({ callbackUrl: "/admin" })}>

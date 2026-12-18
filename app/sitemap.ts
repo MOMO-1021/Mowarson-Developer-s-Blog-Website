@@ -5,6 +5,7 @@ import { getPublishedPosts } from "@/lib/posts";
 import {
   getArticleSocialImageUrl,
   getGlossarySocialImageUrl,
+  getSiteSocialImageUrl,
   getSiteUrl,
 } from "@/lib/seo";
 
@@ -50,6 +51,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: latestPostDate,
       changeFrequency: "weekly",
       priority: 1,
+      images: [
+        getSiteSocialImageUrl(),
+        `${siteUrl}/assets/mowarson-developer-logo.png`,
+      ],
     },
     {
       url: `${siteUrl}/glossary`,
