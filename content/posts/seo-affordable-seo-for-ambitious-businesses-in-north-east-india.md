@@ -78,3 +78,12 @@ Many users in the region browse on mobile and may face slower connections. Compr
 Earn mentions from local business associations, tourism boards, news sites, and partner businesses. Avoid bulk link packages, which can hurt more than help.
 
 ## How to Choose a Provider
+
+You can hire a local freelancer, a regional agency, or a metro agency. Ask each the same questions and compare the answers.
+
+- What will you deliver every month, in writing?
+- Have you worked with local or regional businesses like mine?
+- How do you report results, and can I keep access to my accounts?
+- What is the minimum contract, and how do I exit?
+- 
+- Red flags include guaranteed rankings, secret methods, and refusing to share reports. If a provider promises page one within weeks for competitive terms, walk away.
