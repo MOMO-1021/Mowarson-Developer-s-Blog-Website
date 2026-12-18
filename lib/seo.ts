@@ -1,7 +1,8 @@
 import type { BlogPost } from "@/lib/posts";
 import type { GlossaryTerm } from "@/lib/glossary";
 import { extractArticleText } from "@/lib/article-markdown-text";
-import { CATEGORY_META, postCategories } from "@/lib/blog-taxonomy";
+import { extractMarkdownTables } from "@/lib/article-tables";
+import { CATEGORY_META, FORMAT_LABELS, postCategories } from "@/lib/blog-taxonomy";
 
 const defaultSiteUrl =
   "https://mowarsondeveloper-blog-website.netlify.app";
@@ -18,6 +19,50 @@ export const siteDescription =
 
 function articleWordCount(post: BlogPost): number {
   return extractArticleText(post.body).split(/\s+/).filter(Boolean).length;
+}
+
+function buildTableSchemaParts(markdown: string, pageUrl: string) {
+  return extractMarkdownTables(markdown).map(({ heading, table }, index) => {
+    const cleanHeaders = table.headers
+      .map((header) => extractArticleText(header))
+      .filter(Boolean);
+    const name = heading
+      ? `${heading} — Data Table`
+      : `Data Table ${index + 1}`;
+    const columnSummary =
+      cleanHeaders.length > 0 ? cleanHeaders.join(", ") : `${table.headers.length} columns`;
+
+    return {
+      "@type": "Table",
+      "@id": `${pageUrl}#table-${index + 1}`,
+      name,
+      description: `Structured data table covering ${columnSummary} (${table.rows.length} ${table.rows.length === 1 ? "row" : "rows"}).`,
+      isAccessibleForFree: true,
+      ...(cleanHeaders.length > 0
+        ? {
+            about: cleanHeaders.map((header) => ({
+              "@type": "Thing",
+              name: header,
+            })),
+          }
+        : {}),
+    };
+  });
+}
+
+export function createBreadcrumbSchema(
+  items: Array<{ name: string; url: string }>,
+) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      item: item.url,
+    })),
+  };
 }
 
 const brandOrganization = {
@@ -94,19 +139,33 @@ export function createGlossaryIndexSchema(terms: GlossaryTerm[]) {
 }
 
 export function createDefinedTermSchema(term: GlossaryTerm) {
+  const url = glossaryUrl(term.slug);
+  const tableParts = buildTableSchemaParts(term.body, url);
+
   return {
     "@context": "https://schema.org",
     "@type": "DefinedTerm",
-    "@id": `${glossaryUrl(term.slug)}#term`,
+    "@id": `${url}#term`,
     name: term.term,
     description: term.description,
-    url: glossaryUrl(term.slug),
+    url,
     inDefinedTermSet: {
       "@type": "DefinedTermSet",
       "@id": `${glossaryUrl()}#defined-terms`,
       name: "Technical Glossary",
       url: glossaryUrl(),
     },
+    ...(tableParts.length > 0
+      ? {
+          subjectOf: {
+            "@type": "WebPage",
+            "@id": url,
+            name: `${term.term} meaning`,
+            url,
+            hasPart: tableParts,
+          },
+        }
+      : {}),
   };
 }
 
@@ -125,26 +184,31 @@ export function createBlogSchema(posts: BlogPost[]) {
       "@type": "Thing",
       name: CATEGORY_META[category].label,
     })),
-    blogPost: posts.map((post) => ({
-      "@type": "BlogPosting",
-      "@id": `${articleUrl(post.slug)}#article`,
-      headline: post.title,
-      ...(post.metaTitle ? { alternativeHeadline: post.metaTitle } : {}),
-      description: post.metaDescription || post.excerpt,
-      ...(post.featuredImage
-        ? {
-            image: post.featuredImage.startsWith("/")
-              ? `${getSiteUrl()}${post.featuredImage}`
-              : post.featuredImage,
-          }
-        : {}),
-      url: articleUrl(post.slug),
-      articleSection: CATEGORY_META[post.category].label,
-      datePublished: post.date,
-      dateModified: post.date,
-      author: brandSchema(),
-      wordCount: articleWordCount(post),
-    })),
+    blogPost: posts.map((post) => {
+      const url = articleUrl(post.slug);
+      const tableParts = buildTableSchemaParts(post.body, url);
+      return {
+        "@type": "BlogPosting",
+        "@id": `${url}#article`,
+        headline: post.title,
+        ...(post.metaTitle ? { alternativeHeadline: post.metaTitle } : {}),
+        description: post.metaDescription || post.excerpt,
+        ...(post.featuredImage
+          ? {
+              image: post.featuredImage.startsWith("/")
+                ? `${getSiteUrl()}${post.featuredImage}`
+                : post.featuredImage,
+            }
+          : {}),
+        url,
+        articleSection: CATEGORY_META[post.category].label,
+        datePublished: post.date,
+        dateModified: post.date,
+        author: brandSchema(),
+        wordCount: articleWordCount(post),
+        ...(tableParts.length > 0 ? { hasPart: tableParts } : {}),
+      };
+    }),
   };
 }
 
@@ -153,6 +217,17 @@ export function createArticleSchema(
   mentionedTerms: GlossaryTerm[] = [],
 ) {
   const url = articleUrl(post.slug);
+  const categoryLabel = CATEGORY_META[post.category].label;
+  const formatLabel = post.format ? FORMAT_LABELS[post.format] : undefined;
+  const tableParts = buildTableSchemaParts(post.body, url);
+  const keywords = Array.from(
+    new Set([
+      categoryLabel,
+      ...(formatLabel ? [formatLabel] : []),
+      ...(post.series ? [post.series] : []),
+      ...mentionedTerms.map((term) => term.term),
+    ]),
+  );
 
   return {
     "@context": "https://schema.org",
@@ -181,9 +256,11 @@ export function createArticleSchema(
     publisher: brandSchema(),
     datePublished: post.date,
     dateModified: post.date,
-    articleSection: CATEGORY_META[post.category].label,
+    articleSection: categoryLabel,
+    keywords,
     timeRequired: `PT${post.readingTime}M`,
     wordCount: articleWordCount(post),
+    ...(tableParts.length > 0 ? { hasPart: tableParts } : {}),
     ...(mentionedTerms.length > 0
       ? {
           mentions: mentionedTerms.map((term) => ({

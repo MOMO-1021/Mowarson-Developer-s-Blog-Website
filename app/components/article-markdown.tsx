@@ -616,7 +616,7 @@ export function ArticleMarkdown({ content }: { content: string }) {
         components={{
           table({ children }) {
             return (
-              <div className="post-table-wrap">
+              <div className="post-table-wrap" role="region" aria-label="Data table" tabIndex={0}>
                 <table>{children}</table>
               </div>
             );
@@ -627,7 +627,7 @@ export function ArticleMarkdown({ content }: { content: string }) {
                 ? align
                 : undefined;
             return (
-              <th style={textAlign ? { ...style, textAlign } : style}>
+              <th scope="col" style={textAlign ? { ...style, textAlign } : style}>
                 {children}
               </th>
             );

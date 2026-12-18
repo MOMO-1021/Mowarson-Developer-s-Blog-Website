@@ -10,7 +10,7 @@ import {
   getPublishedGlossaryTerm,
   getPublishedGlossaryTerms,
 } from "@/lib/glossary";
-import { createDefinedTermSchema, getSiteUrl, siteName } from "@/lib/seo";
+import { createBreadcrumbSchema, createDefinedTermSchema, getSiteUrl, siteName } from "@/lib/seo";
 
 interface GlossaryTermPageProps {
   params: Promise<{ slug: string }>;
@@ -47,6 +47,8 @@ export async function generateMetadata({
           title: `${term.term} meaning`,
           description: term.description,
           url: `${getSiteUrl()}/glossary/${term.slug}`,
+          publishedTime: term.updated,
+          modifiedTime: term.updated,
           images: [
             {
               url: `${getSiteUrl()}/assets/mowarson.jpg`,
@@ -73,12 +75,25 @@ export default async function GlossaryTermPage({ params }: GlossaryTermPageProps
     notFound();
   }
 
+  const siteUrl = getSiteUrl();
+  const breadcrumbSchema = createBreadcrumbSchema([
+    { name: "Home", url: `${siteUrl}/` },
+    { name: "Technical glossary", url: `${siteUrl}/glossary` },
+    { name: term.term, url: `${siteUrl}/glossary/${term.slug}` },
+  ]);
+
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(createDefinedTermSchema(term)),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(breadcrumbSchema),
         }}
       />
       <SiteHeader />

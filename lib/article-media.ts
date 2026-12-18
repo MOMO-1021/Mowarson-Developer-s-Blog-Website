@@ -84,3 +84,30 @@ export function getVideoEmbedUrl(value: string): string | null {
 
   return null;
 }
+
+/**
+ * Extracts unique Markdown image URLs from article content (excluding fenced code blocks).
+ */
+export function extractMarkdownImageUrls(markdown: string): string[] {
+  const urls: string[] = [];
+  const seen = new Set<string>();
+  const lines = markdown.split(/\r?\n/);
+  let inCodeFence = false;
+
+  for (const line of lines) {
+    if (/^ {0,3}```/.test(line)) {
+      inCodeFence = !inCodeFence;
+      continue;
+    }
+    if (inCodeFence) continue;
+    const matches = line.matchAll(/!\[[^\]]*\]\((\S+?)(?:\s+"(?:\\.|[^"\\])*")?\)/g);
+    for (const match of matches) {
+      const url = match[1];
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      urls.push(url);
+    }
+  }
+
+  return urls;
+}

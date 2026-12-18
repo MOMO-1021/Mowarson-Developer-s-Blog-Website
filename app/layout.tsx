@@ -62,6 +62,17 @@ export const metadata: Metadata = {
     description: siteDescription,
     images: ["/assets/mowarson.jpg"],
   },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
   other: {
     "geo.region": "IN",
     "geo.placename": "North-East India",

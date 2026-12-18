@@ -1,9 +1,16 @@
+import { extractArticleText } from "./article-markdown-text";
+
 export type TableAlignment = "left" | "center" | "right" | null;
 
 export interface ArticleTableData {
   headers: string[];
   rows: string[][];
   alignments: TableAlignment[];
+}
+
+export interface ExtractedMarkdownTable {
+  heading?: string;
+  table: ArticleTableData;
 }
 
 function unescapeTableCell(cell: string): string {
@@ -177,4 +184,53 @@ export function createDefaultTable(): ArticleTableData {
     ],
     alignments: [null, null, null],
   };
+}
+
+/**
+ * Extracts all Markdown pipe tables from an article or glossary Markdown body,
+ * pairing each table with its nearest preceding heading when available.
+ */
+export function extractMarkdownTables(markdown: string): ExtractedMarkdownTable[] {
+  const lines = markdown.split(/\r?\n/);
+  const extracted: ExtractedMarkdownTable[] = [];
+  let inCodeFence = false;
+  let currentHeading: string | undefined;
+  let index = 0;
+
+  while (index < lines.length) {
+    const line = lines[index];
+    if (/^ {0,3}```/.test(line)) {
+      inCodeFence = !inCodeFence;
+      index += 1;
+      continue;
+    }
+    if (inCodeFence) {
+      index += 1;
+      continue;
+    }
+
+    const headingMatch = line.match(/^ {0,3}#{1,6}\s+(.+)$/);
+    if (headingMatch) {
+      const headingText = extractArticleText(headingMatch[1]);
+      if (headingText) {
+        currentHeading = headingText;
+      }
+      index += 1;
+      continue;
+    }
+
+    const parsed = parseMarkdownTableAt(lines, index);
+    if (parsed) {
+      extracted.push({
+        ...(currentHeading ? { heading: currentHeading } : {}),
+        table: parsed.table,
+      });
+      index = parsed.nextIndex;
+      continue;
+    }
+
+    index += 1;
+  }
+
+  return extracted;
 }

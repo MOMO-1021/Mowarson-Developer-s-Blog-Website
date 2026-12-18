@@ -18,7 +18,9 @@ import {
   getPublishedPost,
   getPublishedPosts,
 } from "@/lib/posts";
-import { createArticleSchema, getSiteUrl, siteName } from "@/lib/seo";
+import { createArticleSchema, createBreadcrumbSchema, getSiteUrl, siteName } from "@/lib/seo";
+import { extractMarkdownTables } from "@/lib/article-tables";
+import { extractArticleText } from "@/lib/article-markdown-text";
 
 interface ArticlePageProps {
   params: Promise<{ slug: string }>;
@@ -48,17 +50,34 @@ export async function generateMetadata({
     : `${getSiteUrl()}/assets/mowarson.jpg`;
   const ogImageAlt = post.featuredImageAlt || post.title;
   const categoryLabel = CATEGORY_META[post.category]?.label ?? post.category;
-
-  return {
-    title: pageTitle,
-    description: pageDescription,
-    keywords: [
+  const formatLabel = post.format ? FORMAT_LABELS[post.format] : undefined;
+  const glossaryTerms = await getPublishedGlossaryTerms();
+  const referencedSlugs = new Set(extractReferencedGlossarySlugs(post.body));
+  const mentionedTermNames = glossaryTerms
+    .filter((term) => referencedSlugs.has(term.slug))
+    .map((term) => term.term);
+  const tableHeaderKeywords = extractMarkdownTables(post.body)
+    .flatMap(({ table }) => table.headers.map((header) => extractArticleText(header)))
+    .filter(Boolean)
+    .slice(0, 8);
+  const keywords = Array.from(
+    new Set([
       categoryLabel,
+      ...(formatLabel ? [formatLabel] : []),
+      ...(post.series ? [post.series] : []),
+      ...mentionedTermNames,
+      ...tableHeaderKeywords,
       "North-East India",
       "North-East Indian Business Founders",
       "SEO-Optimized Website",
       "Mowarson Developer",
-    ],
+    ]),
+  );
+
+  return {
+    title: pageTitle,
+    description: pageDescription,
+    keywords,
     authors: [
       {
         name: "Mowarson Developer",
@@ -68,6 +87,17 @@ export async function generateMetadata({
     alternates: {
       canonical: canonicalUrl,
     },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+        "max-video-preview": -1,
+      },
+    },
     openGraph: {
       type: "article",
       locale: "en_IN",
@@ -76,7 +106,9 @@ export async function generateMetadata({
       description: pageDescription,
       url: canonicalUrl,
       publishedTime: post.date,
+      modifiedTime: post.date,
       section: categoryLabel,
+      tags: keywords,
       authors: ["Mowarson Developer"],
       images: [
         {
@@ -131,12 +163,25 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     timeZone: "UTC",
   }).format(new Date(`${post.date}T12:00:00Z`));
 
+  const siteUrl = getSiteUrl();
+  const breadcrumbSchema = createBreadcrumbSchema([
+    { name: "Articles", url: `${siteUrl}/` },
+    { name: categoryLabel, url: `${siteUrl}/#articles` },
+    { name: post.title, url: `${siteUrl}/articles/${post.slug}` },
+  ]);
+
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(createArticleSchema(post, mentionedTerms)),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(breadcrumbSchema),
         }}
       />
       <SiteHeader />

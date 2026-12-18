@@ -5,7 +5,7 @@ import { GlossaryBrowser } from "@/app/components/glossary-browser";
 import { SiteFooter } from "@/app/components/site-footer";
 import { SiteHeader } from "@/app/components/site-header";
 import { getPublishedGlossaryTerms } from "@/lib/glossary";
-import { createGlossaryIndexSchema, getSiteUrl, siteName } from "@/lib/seo";
+import { createBreadcrumbSchema, createGlossaryIndexSchema, getSiteUrl, siteName } from "@/lib/seo";
 
 const glossaryDescription =
   "Plain-language definitions for technical and SEO terms used in the Mowarson Developer Journal for ambitious business founders and entrepreneurs in North-East India.";
@@ -49,6 +49,11 @@ export const metadata: Metadata = {
 
 export default async function GlossaryPage() {
   const terms = await getPublishedGlossaryTerms();
+  const siteUrl = getSiteUrl();
+  const breadcrumbSchema = createBreadcrumbSchema([
+    { name: "Home", url: `${siteUrl}/` },
+    { name: "Technical glossary", url: `${siteUrl}/glossary` },
+  ]);
 
   return (
     <>
@@ -56,6 +61,12 @@ export default async function GlossaryPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(createGlossaryIndexSchema(terms)),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(breadcrumbSchema),
         }}
       />
       <SiteHeader />
