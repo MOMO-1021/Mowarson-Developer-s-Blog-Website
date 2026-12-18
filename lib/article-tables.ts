@@ -1,0 +1,180 @@
+export type TableAlignment = "left" | "center" | "right" | null;
+
+export interface ArticleTableData {
+  headers: string[];
+  rows: string[][];
+  alignments: TableAlignment[];
+}
+
+function unescapeTableCell(cell: string): string {
+  return cell.trim().replace(/\\\|/g, "|");
+}
+
+function escapeTableCell(cell: string): string {
+  return cell
+    .replace(/\r?\n/g, " ")
+    .replace(/\\\|/g, "|")
+    .replace(/\|/g, "\\|")
+    .trim();
+}
+
+function isNonTableBlockStart(line: string): boolean {
+  return /^ {0,3}(?:#{1,6}\s|```|>\s?|(?:[-+*]|\d+\.)\s|---+\s*$|:::)/.test(line);
+}
+
+/**
+ * Splits a single Markdown pipe-table row into unescaped, trimmed cell strings.
+ * Returns null if the line does not contain an unescaped pipe separator.
+ */
+export function splitMarkdownTableRow(line: string): string[] | null {
+  const trimmed = line.trim();
+  if (!trimmed || isNonTableBlockStart(line)) return null;
+
+  const cells: string[] = [];
+  let current = "";
+  let escaped = false;
+  let hasPipe = false;
+
+  for (let index = 0; index < trimmed.length; index += 1) {
+    const char = trimmed[index];
+    if (escaped) {
+      current += `\\${char}`;
+      escaped = false;
+      continue;
+    }
+    if (char === "\\") {
+      escaped = true;
+      continue;
+    }
+    if (char === "|") {
+      hasPipe = true;
+      cells.push(current);
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+
+  if (escaped) {
+    current += "\\";
+  }
+  if (!hasPipe) return null;
+  cells.push(current);
+
+  if (trimmed.startsWith("|")) {
+    cells.shift();
+  }
+  if (trimmed.endsWith("|") && cells.length > 0 && cells[cells.length - 1].trim() === "") {
+    cells.pop();
+  }
+
+  return cells.length > 0 ? cells.map(unescapeTableCell) : null;
+}
+
+/**
+ * Parses a Markdown table delimiter row (e.g. `| --- | :--- | ---: | :---: |`).
+ */
+export function parseTableDelimiterRow(line: string): TableAlignment[] | null {
+  const cells = splitMarkdownTableRow(line);
+  if (!cells || cells.length === 0) return null;
+
+  const alignments: TableAlignment[] = [];
+  for (const cell of cells) {
+    if (!/^:?-{1,}:?$/.test(cell)) return null;
+    const left = cell.startsWith(":");
+    const right = cell.endsWith(":");
+    if (left && right) alignments.push("center");
+    else if (right) alignments.push("right");
+    else if (left) alignments.push("left");
+    else alignments.push(null);
+  }
+  return alignments;
+}
+
+/**
+ * Returns true when `lines[index]` and `lines[index + 1]` begin a Markdown pipe table.
+ */
+export function isMarkdownTableStart(lines: string[], index: number): boolean {
+  if (index + 1 >= lines.length) return false;
+  const headers = splitMarkdownTableRow(lines[index]);
+  if (!headers) return false;
+  const alignments = parseTableDelimiterRow(lines[index + 1]);
+  return Boolean(alignments && alignments.length === headers.length);
+}
+
+/**
+ * Normalizes row and alignment arrays to match the column count of `headers`.
+ */
+export function normalizeTableShape(table: ArticleTableData): ArticleTableData {
+  const colCount = Math.max(1, table.headers.length);
+  const headers = Array.from({ length: colCount }, (_, idx) => table.headers[idx] ?? "");
+  const alignments = Array.from({ length: colCount }, (_, idx) => table.alignments[idx] ?? null);
+  const sourceRows = table.rows.length > 0 ? table.rows : [Array(colCount).fill("")];
+  const rows = sourceRows.map((row) =>
+    Array.from({ length: colCount }, (_, idx) => row[idx] ?? ""),
+  );
+  return { headers, rows, alignments };
+}
+
+/**
+ * Parses a Markdown pipe table starting at `startIndex`.
+ */
+export function parseMarkdownTableAt(
+  lines: string[],
+  startIndex: number,
+): { table: ArticleTableData; nextIndex: number } | null {
+  if (!isMarkdownTableStart(lines, startIndex)) return null;
+
+  const headers = splitMarkdownTableRow(lines[startIndex]);
+  const alignments = parseTableDelimiterRow(lines[startIndex + 1]);
+  if (!headers || !alignments) return null;
+
+  const colCount = headers.length;
+  const rows: string[][] = [];
+  let cursor = startIndex + 2;
+
+  while (cursor < lines.length) {
+    const line = lines[cursor];
+    if (!line.trim()) break;
+    const rowCells = splitMarkdownTableRow(line);
+    if (!rowCells) break;
+    rows.push(Array.from({ length: colCount }, (_, col) => rowCells[col] ?? ""));
+    cursor += 1;
+  }
+
+  return {
+    table: normalizeTableShape({ headers, rows, alignments }),
+    nextIndex: cursor,
+  };
+}
+
+/**
+ * Serializes structured table data into a clean GitHub-Flavored Markdown pipe table.
+ */
+export function serializeMarkdownTable(table: ArticleTableData): string {
+  const normalized = normalizeTableShape(table);
+  const headerLine = `| ${normalized.headers.map(escapeTableCell).join(" | ")} |`;
+  const delimiterLine = `| ${normalized.alignments
+    .map((align) => {
+      if (align === "center") return ":---:";
+      if (align === "right") return "---:";
+      if (align === "left") return ":---";
+      return "---";
+    })
+    .join(" | ")} |`;
+  const rowLines = normalized.rows.map(
+    (row) => `| ${row.map(escapeTableCell).join(" | ")} |`,
+  );
+  return [headerLine, delimiterLine, ...rowLines].join("\n");
+}
+
+export function createDefaultTable(): ArticleTableData {
+  return {
+    headers: ["Column 1", "Column 2", "Column 3"],
+    rows: [
+      ["", "", ""],
+      ["", "", ""],
+    ],
+    alignments: [null, null, null],
+  };
+}

@@ -1,7 +1,17 @@
 import React from "react";
 import ReactMarkdown from "react-markdown";
 import remarkDirective from "remark-directive";
-import type { Root } from "mdast";
+import type {
+  AlignType,
+  BlockContent,
+  Paragraph,
+  PhrasingContent,
+  Root,
+  RootContent,
+  Table,
+  TableCell,
+  TableRow,
+} from "mdast";
 import type { ContainerDirective, TextDirective } from "mdast-util-directive";
 import type { Node, Parent } from "unist";
 import type { Plugin } from "unified";
@@ -11,6 +21,248 @@ import {
 } from "@/lib/article-infographics";
 import { getArticleFontStack } from "@/lib/article-text-styles";
 import { headingToId } from "@/lib/blog-taxonomy";
+
+function pushTextToLine(line: PhrasingContent[], value: string) {
+  if (!value) return;
+  const previous = line[line.length - 1];
+  if (previous && previous.type === "text") {
+    previous.value += value;
+  } else {
+    line.push({ type: "text", value });
+  }
+}
+
+function splitPhrasingNodesIntoLines(nodes: PhrasingContent[]): PhrasingContent[][] {
+  const lines: PhrasingContent[][] = [[]];
+  for (const node of nodes) {
+    if (node.type === "break") {
+      lines.push([]);
+      continue;
+    }
+    if (node.type === "text") {
+      const segments = node.value.split(/\r?\n/);
+      pushTextToLine(lines[lines.length - 1], segments[0] ?? "");
+      for (let index = 1; index < segments.length; index += 1) {
+        lines.push([]);
+        pushTextToLine(lines[lines.length - 1], segments[index] ?? "");
+      }
+      continue;
+    }
+    lines[lines.length - 1].push(node);
+  }
+  return lines;
+}
+
+function isBlankCell(nodes: PhrasingContent[]): boolean {
+  return nodes.every((node) => node.type === "text" && !node.value.trim());
+}
+
+function trimCellNodes(nodes: PhrasingContent[]): PhrasingContent[] {
+  const cloned = nodes.map((node) => (node.type === "text" ? { ...node } : node));
+  if (cloned[0]?.type === "text") {
+    cloned[0].value = cloned[0].value.replace(/^\s+/, "");
+    if (!cloned[0].value) cloned.shift();
+  }
+  const lastIndex = cloned.length - 1;
+  if (lastIndex >= 0 && cloned[lastIndex]?.type === "text") {
+    cloned[lastIndex].value = cloned[lastIndex].value.replace(/\s+$/, "");
+    if (!cloned[lastIndex].value) cloned.pop();
+  }
+  return cloned;
+}
+
+function lineEndsWithUnescapedPipe(line: PhrasingContent[]): boolean {
+  for (let index = line.length - 1; index >= 0; index -= 1) {
+    const node = line[index];
+    if (node.type !== "text") return false;
+    const trimmed = node.value.replace(/\s+$/, "");
+    if (!trimmed) continue;
+    if (!trimmed.endsWith("|")) return false;
+    let backslashes = 0;
+    for (let cursor = trimmed.length - 2; cursor >= 0 && trimmed[cursor] === "\\"; cursor -= 1) {
+      backslashes += 1;
+    }
+    return backslashes % 2 === 0;
+  }
+  return false;
+}
+
+function lineStartsWithPipe(line: PhrasingContent[]): boolean {
+  for (const node of line) {
+    if (node.type !== "text") return false;
+    const trimmed = node.value.replace(/^\s+/, "");
+    if (!trimmed) continue;
+    return trimmed.startsWith("|");
+  }
+  return false;
+}
+
+function splitLineIntoTableCells(line: PhrasingContent[]): PhrasingContent[][] | null {
+  const cells: PhrasingContent[][] = [[]];
+  let hasPipe = false;
+
+  for (const node of line) {
+    if (node.type !== "text") {
+      cells[cells.length - 1].push(node);
+      continue;
+    }
+
+    let buffer = "";
+    let escaped = false;
+    for (let index = 0; index < node.value.length; index += 1) {
+      const char = node.value[index];
+      if (escaped) {
+        buffer += char === "|" ? "|" : `\\${char}`;
+        escaped = false;
+        continue;
+      }
+      if (char === "\\") {
+        escaped = true;
+        continue;
+      }
+      if (char === "|") {
+        hasPipe = true;
+        pushTextToLine(cells[cells.length - 1], buffer);
+        buffer = "";
+        cells.push([]);
+        continue;
+      }
+      buffer += char;
+    }
+    if (escaped) {
+      buffer += "\\";
+    }
+    pushTextToLine(cells[cells.length - 1], buffer);
+  }
+
+  if (!hasPipe) return null;
+
+  if (lineStartsWithPipe(line) && isBlankCell(cells[0])) {
+    cells.shift();
+  }
+  if (
+    cells.length > 1 &&
+    lineEndsWithUnescapedPipe(line) &&
+    isBlankCell(cells[cells.length - 1])
+  ) {
+    cells.pop();
+  }
+
+  return cells.length > 0 ? cells.map(trimCellNodes) : null;
+}
+
+function parseTableDelimiterCells(cells: PhrasingContent[][]): AlignType[] | null {
+  const alignments: AlignType[] = [];
+  for (const cell of cells) {
+    if (cell.length === 0 || cell.some((node) => node.type !== "text")) return null;
+    const value = cell.map((node) => (node.type === "text" ? node.value : "")).join("").trim();
+    if (!/^:?-{1,}:?$/.test(value)) return null;
+    const left = value.startsWith(":");
+    const right = value.endsWith(":");
+    if (left && right) alignments.push("center");
+    else if (right) alignments.push("right");
+    else if (left) alignments.push("left");
+    else alignments.push(null);
+  }
+  return alignments;
+}
+
+function buildParagraphFromLines(lines: PhrasingContent[][]): Paragraph {
+  const children: PhrasingContent[] = [];
+  lines.forEach((line, index) => {
+    if (index > 0) {
+      pushTextToLine(children, "\n");
+    }
+    for (const node of line) {
+      if (node.type === "text") {
+        pushTextToLine(children, node.value);
+      } else {
+        children.push(node);
+      }
+    }
+  });
+  return { type: "paragraph", children };
+}
+
+function transformLinesToBlocks(lines: PhrasingContent[][]): BlockContent[] | null {
+  if (lines.length < 2) return null;
+
+  for (let startIndex = 0; startIndex < lines.length - 1; startIndex += 1) {
+    const headerCells = splitLineIntoTableCells(lines[startIndex]);
+    if (!headerCells) continue;
+    const delimiterCells = splitLineIntoTableCells(lines[startIndex + 1]);
+    if (!delimiterCells || delimiterCells.length !== headerCells.length) continue;
+    const align = parseTableDelimiterCells(delimiterCells);
+    if (!align) continue;
+
+    const rows: PhrasingContent[][][] = [];
+    let cursor = startIndex + 2;
+    while (cursor < lines.length) {
+      const rowCells = splitLineIntoTableCells(lines[cursor]);
+      if (!rowCells) break;
+      rows.push(
+        Array.from({ length: headerCells.length }, (_, colIndex) => rowCells[colIndex] ?? []),
+      );
+      cursor += 1;
+    }
+
+    const toRow = (cells: PhrasingContent[][]): TableRow => ({
+      type: "tableRow",
+      children: cells.map(
+        (cellChildren): TableCell => ({
+          type: "tableCell",
+          children: cellChildren,
+        }),
+      ),
+    });
+
+    const tableNode: Table = {
+      type: "table",
+      align,
+      children: [toRow(headerCells), ...rows.map(toRow)],
+    };
+
+    const blocks: BlockContent[] = [];
+    if (startIndex > 0) {
+      blocks.push(buildParagraphFromLines(lines.slice(0, startIndex)));
+    }
+    blocks.push(tableNode);
+    if (cursor < lines.length) {
+      const remaining = lines.slice(cursor);
+      const trailing = transformLinesToBlocks(remaining);
+      if (trailing) blocks.push(...trailing);
+      else blocks.push(buildParagraphFromLines(remaining));
+    }
+    return blocks;
+  }
+
+  return null;
+}
+
+const remarkArticleTables: Plugin<[], Root> = () => (tree) => {
+  function transformContainer(container: Parent) {
+    const nextChildren: Node[] = [];
+    for (const child of container.children) {
+      if (child.type === "paragraph") {
+        const paragraph = child as Paragraph;
+        const transformed = transformLinesToBlocks(
+          splitPhrasingNodesIntoLines(paragraph.children),
+        );
+        if (transformed) {
+          nextChildren.push(...(transformed as RootContent[]));
+          continue;
+        }
+      }
+      if ("children" in child) {
+        transformContainer(child as Parent);
+      }
+      nextChildren.push(child);
+    }
+    container.children = nextChildren as typeof container.children;
+  }
+
+  transformContainer(tree);
+};
 
 const remarkArticleTextStyles: Plugin<[], Root> = () => (tree) => {
   function visit(node: Node) {
@@ -360,8 +612,37 @@ export function ArticleMarkdown({ content }: { content: string }) {
     <>
       {fontFaceCss && <style>{fontFaceCss}</style>}
       <ReactMarkdown
-        remarkPlugins={[remarkDirective, remarkArticleTextStyles]}
+        remarkPlugins={[remarkDirective, remarkArticleTables, remarkArticleTextStyles]}
         components={{
+          table({ children }) {
+            return (
+              <div className="post-table-wrap">
+                <table>{children}</table>
+              </div>
+            );
+          },
+          th({ children, style, align }: React.ThHTMLAttributes<HTMLTableCellElement>) {
+            const textAlign =
+              align === "left" || align === "center" || align === "right"
+                ? align
+                : undefined;
+            return (
+              <th style={textAlign ? { ...style, textAlign } : style}>
+                {children}
+              </th>
+            );
+          },
+          td({ children, style, align }: React.TdHTMLAttributes<HTMLTableCellElement>) {
+            const textAlign =
+              align === "left" || align === "center" || align === "right"
+                ? align
+                : undefined;
+            return (
+              <td style={textAlign ? { ...style, textAlign } : style}>
+                {children}
+              </td>
+            );
+          },
           div({ children, className }) {
             if (className?.split(/\s+/).includes("article-content-group")) {
               return <>{children}</>;

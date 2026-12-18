@@ -3,6 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { getVideoEmbedUrl, uploadArticleImage } from "@/lib/article-media";
 import {
+  createDefaultTable,
+  isMarkdownTableStart,
+  normalizeTableShape,
+  parseMarkdownTableAt,
+  serializeMarkdownTable,
+  type ArticleTableData,
+  type TableAlignment,
+} from "@/lib/article-tables";
+import {
   ARTICLE_FONT_FAMILIES,
   createCustomFontValue,
   getArticleFontStack,
@@ -18,7 +27,8 @@ type GroupChildBlockData =
   | { type: "list"; ordered: boolean; items: string[] }
   | { type: "quote"; text: string }
   | { type: "image"; alt: string; url: string; title: string }
-  | { type: "video"; url: string; title: string };
+  | { type: "video"; url: string; title: string }
+  | ({ type: "table" } & ArticleTableData);
 type GroupChildBlock = GroupChildBlockData & { id: string };
 
 type ArticleBlockData =
@@ -29,6 +39,7 @@ type ArticleBlockData =
   | { type: "quote"; text: string }
   | { type: "image"; alt: string; url: string; title: string }
   | { type: "video"; url: string; title: string }
+  | ({ type: "table" } & ArticleTableData)
   | { type: "markdown"; source: string }
   | { type: "group"; children: GroupChildBlock[] };
 
@@ -743,6 +754,404 @@ function InlineTextStyleControls({
   );
 }
 
+type ActiveTableCell =
+  | { kind: "header"; col: number }
+  | { kind: "cell"; row: number; col: number };
+
+function TableBlockEditor({
+  blockId,
+  table,
+  onChange,
+  textAreaRefs,
+  selectedTextByBlock,
+  textStyleErrors,
+  rememberBlockSelection,
+  onApplyStyle,
+  onApplyLink,
+  onValidateLinkSelection,
+  onApplyAppearance,
+  uploadedFonts,
+  onUploadFont,
+  uploadingFont,
+}: {
+  blockId: string;
+  table: ArticleTableData;
+  onChange: (next: ArticleTableData) => void;
+  textAreaRefs: React.MutableRefObject<Map<string, HTMLTextAreaElement>>;
+  selectedTextByBlock: Record<string, string>;
+  textStyleErrors: Record<string, string>;
+  rememberBlockSelection: (
+    blockId: string,
+    value: string,
+    textarea: HTMLTextAreaElement,
+  ) => void;
+  onApplyStyle: (
+    cellKey: string,
+    cellValue: string,
+    style: InlineTextStyle,
+    onValueChange: (value: string) => void,
+  ) => void;
+  onApplyLink: (
+    cellKey: string,
+    cellValue: string,
+    link: InlineLinkStyle,
+    onValueChange: (value: string) => void,
+  ) => void;
+  onValidateLinkSelection: (cellKey: string, cellValue: string) => string | null;
+  onApplyAppearance: (
+    cellKey: string,
+    cellValue: string,
+    appearance: InlineTextAppearance,
+    onValueChange: (value: string) => void,
+  ) => void;
+  uploadedFonts: UploadedArticleFont[];
+  onUploadFont: (file: File, name: string) => Promise<UploadedArticleFont>;
+  uploadingFont: boolean;
+}) {
+  const normalized = normalizeTableShape(table);
+  const [activeCell, setActiveCell] = useState<ActiveTableCell>({
+    kind: "header",
+    col: 0,
+  });
+  const [formattingOpen, setFormattingOpen] = useState(false);
+
+  const safeActiveCell: ActiveTableCell =
+    activeCell.kind === "header"
+      ? {
+          kind: "header",
+          col: Math.min(activeCell.col, normalized.headers.length - 1),
+        }
+      : {
+          kind: "cell",
+          row: Math.min(activeCell.row, normalized.rows.length - 1),
+          col: Math.min(activeCell.col, normalized.headers.length - 1),
+        };
+
+  const activeCellKey =
+    safeActiveCell.kind === "header"
+      ? `${blockId}:h:${safeActiveCell.col}`
+      : `${blockId}:r:${safeActiveCell.row}:${safeActiveCell.col}`;
+
+  const activeCellValue =
+    safeActiveCell.kind === "header"
+      ? normalized.headers[safeActiveCell.col] ?? ""
+      : normalized.rows[safeActiveCell.row]?.[safeActiveCell.col] ?? "";
+
+  function updateCellValue(target: ActiveTableCell, rawValue: string) {
+    const cleanValue = rawValue.replace(/\r?\n/g, " ");
+    if (target.kind === "header") {
+      onChange({
+        ...normalized,
+        headers: normalized.headers.map((header, idx) =>
+          idx === target.col ? cleanValue : header,
+        ),
+      });
+      return;
+    }
+    onChange({
+      ...normalized,
+      rows: normalized.rows.map((row, rowIdx) =>
+        rowIdx === target.row
+          ? row.map((cell, colIdx) => (colIdx === target.col ? cleanValue : cell))
+          : row,
+      ),
+    });
+  }
+
+  function addColumn() {
+    const nextColNumber = normalized.headers.length + 1;
+    onChange({
+      headers: [...normalized.headers, `Column ${nextColNumber}`],
+      alignments: [...normalized.alignments, null],
+      rows: normalized.rows.map((row) => [...row, ""]),
+    });
+  }
+
+  function removeColumn(colIndex: number) {
+    if (normalized.headers.length <= 1) return;
+    onChange({
+      headers: normalized.headers.filter((_, idx) => idx !== colIndex),
+      alignments: normalized.alignments.filter((_, idx) => idx !== colIndex),
+      rows: normalized.rows.map((row) => row.filter((_, idx) => idx !== colIndex)),
+    });
+  }
+
+  function moveColumn(colIndex: number, offset: -1 | 1) {
+    const target = colIndex + offset;
+    if (target < 0 || target >= normalized.headers.length) return;
+    const swap = <T,>(items: T[]): T[] => {
+      const next = [...items];
+      [next[colIndex], next[target]] = [next[target], next[colIndex]];
+      return next;
+    };
+    onChange({
+      headers: swap(normalized.headers),
+      alignments: swap(normalized.alignments),
+      rows: normalized.rows.map(swap),
+    });
+  }
+
+  function updateAlignment(colIndex: number, alignment: TableAlignment) {
+    onChange({
+      ...normalized,
+      alignments: normalized.alignments.map((current, idx) =>
+        idx === colIndex ? alignment : current,
+      ),
+    });
+  }
+
+  function addRow() {
+    onChange({
+      ...normalized,
+      rows: [...normalized.rows, Array(normalized.headers.length).fill("")],
+    });
+  }
+
+  function removeRow(rowIndex: number) {
+    if (normalized.rows.length <= 1) return;
+    onChange({
+      ...normalized,
+      rows: normalized.rows.filter((_, idx) => idx !== rowIndex),
+    });
+  }
+
+  function moveRow(rowIndex: number, offset: -1 | 1) {
+    const target = rowIndex + offset;
+    if (target < 0 || target >= normalized.rows.length) return;
+    const nextRows = [...normalized.rows];
+    [nextRows[rowIndex], nextRows[target]] = [nextRows[target], nextRows[rowIndex]];
+    onChange({
+      ...normalized,
+      rows: nextRows,
+    });
+  }
+
+  return (
+    <div className="structured-table-editor">
+      <div className="structured-table-toolbar">
+        <div className="structured-table-toolbar-buttons">
+          <button type="button" className="kb-chip" onClick={addColumn}>
+            + Add column
+          </button>
+          <button type="button" className="kb-chip" onClick={addRow}>
+            + Add row
+          </button>
+          <button
+            type="button"
+            className={`kb-chip${formattingOpen ? " is-active" : ""}`}
+            aria-expanded={formattingOpen}
+            onClick={() => setFormattingOpen((open) => !open)}
+          >
+            {formattingOpen ? "Hide cell formatting" : "Format selected cell"}
+          </button>
+        </div>
+        <span className="structured-table-meta">
+          {normalized.headers.length} columns · {normalized.rows.length} rows
+        </span>
+      </div>
+
+      {formattingOpen && (
+        <div className="structured-table-formatting">
+          <p className="structured-inline-formatting-help">
+            Formatting target:{" "}
+            <strong>
+              {safeActiveCell.kind === "header"
+                ? `Header column ${safeActiveCell.col + 1}`
+                : `Row ${safeActiveCell.row + 1}, column ${safeActiveCell.col + 1}`}
+            </strong>
+          </p>
+          <InlineTextStyleControls
+            onApply={(style) =>
+              onApplyStyle(activeCellKey, activeCellValue, style, (value) =>
+                updateCellValue(safeActiveCell, value),
+              )
+            }
+            onApplyLink={(link) =>
+              onApplyLink(activeCellKey, activeCellValue, link, (value) =>
+                updateCellValue(safeActiveCell, value),
+              )
+            }
+            onValidateLinkSelection={() =>
+              onValidateLinkSelection(activeCellKey, activeCellValue)
+            }
+            onApplyAppearance={(appearance) =>
+              onApplyAppearance(activeCellKey, activeCellValue, appearance, (value) =>
+                updateCellValue(safeActiveCell, value),
+              )
+            }
+            message={textStyleErrors[activeCellKey]}
+            selectedText={selectedTextByBlock[activeCellKey] ?? ""}
+            uploadedFonts={uploadedFonts}
+            onUploadFont={onUploadFont}
+            uploadingFont={uploadingFont}
+          />
+        </div>
+      )}
+
+      <div className="structured-table-scroll">
+        <table className="structured-table-grid">
+          <thead>
+            <tr>
+              {normalized.headers.map((header, colIndex) => {
+                const cellKey = `${blockId}:h:${colIndex}`;
+                const alignValue = normalized.alignments[colIndex] ?? "left";
+                return (
+                  <th key={`header-${colIndex}`}>
+                    <div className="structured-table-col-head">
+                      <select
+                        aria-label={`Column ${colIndex + 1} alignment`}
+                        value={alignValue}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          updateAlignment(
+                            colIndex,
+                            value === "center" || value === "right" ? value : null,
+                          );
+                        }}
+                      >
+                        <option value="left">Align left</option>
+                        <option value="center">Align center</option>
+                        <option value="right">Align right</option>
+                      </select>
+                      <div className="structured-table-col-actions">
+                        <button
+                          type="button"
+                          aria-label={`Move column ${colIndex + 1} left`}
+                          disabled={colIndex === 0}
+                          onClick={() => moveColumn(colIndex, -1)}
+                        >
+                          ←
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Move column ${colIndex + 1} right`}
+                          disabled={colIndex === normalized.headers.length - 1}
+                          onClick={() => moveColumn(colIndex, 1)}
+                        >
+                          →
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Remove column ${colIndex + 1}`}
+                          disabled={normalized.headers.length <= 1}
+                          onClick={() => removeColumn(colIndex)}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      ref={(element) => {
+                        if (element) textAreaRefs.current.set(cellKey, element);
+                        else textAreaRefs.current.delete(cellKey);
+                      }}
+                      rows={1}
+                      aria-label={`Column ${colIndex + 1} header`}
+                      placeholder={`Header ${colIndex + 1}`}
+                      value={header}
+                      onFocus={() => setActiveCell({ kind: "header", col: colIndex })}
+                      onSelect={(event) => {
+                        setActiveCell({ kind: "header", col: colIndex });
+                        rememberBlockSelection(cellKey, header, event.currentTarget);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") event.preventDefault();
+                      }}
+                      onChange={(event) => {
+                        setActiveCell({ kind: "header", col: colIndex });
+                        rememberBlockSelection(
+                          cellKey,
+                          event.target.value,
+                          event.currentTarget,
+                        );
+                        updateCellValue({ kind: "header", col: colIndex }, event.target.value);
+                      }}
+                    />
+                  </th>
+                );
+              })}
+              <th className="structured-table-row-actions-head" aria-label="Row actions">
+                Row
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {normalized.rows.map((row, rowIndex) => (
+              <tr key={`row-${rowIndex}`}>
+                {row.map((cell, colIndex) => {
+                  const cellKey = `${blockId}:r:${rowIndex}:${colIndex}`;
+                  return (
+                    <td key={`cell-${rowIndex}-${colIndex}`}>
+                      <textarea
+                        ref={(element) => {
+                          if (element) textAreaRefs.current.set(cellKey, element);
+                          else textAreaRefs.current.delete(cellKey);
+                        }}
+                        rows={2}
+                        aria-label={`Row ${rowIndex + 1}, column ${colIndex + 1}`}
+                        placeholder="Enter data…"
+                        value={cell}
+                        onFocus={() =>
+                          setActiveCell({ kind: "cell", row: rowIndex, col: colIndex })
+                        }
+                        onSelect={(event) => {
+                          setActiveCell({ kind: "cell", row: rowIndex, col: colIndex });
+                          rememberBlockSelection(cellKey, cell, event.currentTarget);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") event.preventDefault();
+                        }}
+                        onChange={(event) => {
+                          setActiveCell({ kind: "cell", row: rowIndex, col: colIndex });
+                          rememberBlockSelection(
+                            cellKey,
+                            event.target.value,
+                            event.currentTarget,
+                          );
+                          updateCellValue(
+                            { kind: "cell", row: rowIndex, col: colIndex },
+                            event.target.value,
+                          );
+                        }}
+                      />
+                    </td>
+                  );
+                })}
+                <td className="structured-table-row-actions">
+                  <button
+                    type="button"
+                    aria-label={`Move row ${rowIndex + 1} up`}
+                    disabled={rowIndex === 0}
+                    onClick={() => moveRow(rowIndex, -1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Move row ${rowIndex + 1} down`}
+                    disabled={rowIndex === normalized.rows.length - 1}
+                    onClick={() => moveRow(rowIndex, 1)}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove row ${rowIndex + 1}`}
+                    disabled={normalized.rows.length <= 1}
+                    onClick={() => removeRow(rowIndex)}
+                  >
+                    ✕
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function isBlockStart(line: string): boolean {
   return (
     /^ {0,3}(?:#{1,6}\s|```|>\s?|(?:[-+*]|\d+\.)\s|---+\s*$)/.test(line) ||
@@ -759,7 +1168,8 @@ function isGroupChild(block: ArticleBlock): block is GroupChildBlock {
     block.type === "list" ||
     block.type === "quote" ||
     block.type === "image" ||
-    block.type === "video"
+    block.type === "video" ||
+    block.type === "table"
   );
 }
 
@@ -771,6 +1181,7 @@ function createGroupChildBlock(
   if (type === "list") return { id, type, ordered: false, items: [""] };
   if (type === "image") return { id, type, alt: "", url: "", title: "" };
   if (type === "video") return { id, type, url: "", title: "" };
+  if (type === "table") return { id, type, ...createDefaultTable() };
   return { id, type, text: "" };
 }
 
@@ -935,12 +1346,20 @@ function parseMarkdownBlocks(source: string): ArticleBlock[] {
       continue;
     }
 
+    const parsedTable = parseMarkdownTableAt(lines, index);
+    if (parsedTable) {
+      blocks.push({ type: "table", ...parsedTable.table });
+      index = parsedTable.nextIndex;
+      continue;
+    }
+
     const paragraphLines = [line];
     index += 1;
     while (
       index < lines.length &&
       lines[index].trim() &&
-      !isBlockStart(lines[index])
+      !isBlockStart(lines[index]) &&
+      !isMarkdownTableStart(lines, index)
     ) {
       paragraphLines.push(lines[index]);
       index += 1;
@@ -1014,6 +1433,9 @@ function serializeBlock(block: ArticleBlock): string {
       2,
     )}\n\`\`\``;
   }
+  if (block.type === "table") {
+    return serializeMarkdownTable(block);
+  }
   return block.source.trim();
 }
 
@@ -1035,6 +1457,7 @@ function createBlock(type: BlockType, id = crypto.randomUUID()): ArticleBlock {
   if (type === "list") return { id, type, ordered: false, items: [""] };
   if (type === "image") return { id, type, alt: "", url: "", title: "" };
   if (type === "video") return { id, type, url: "", title: "" };
+  if (type === "table") return { id, type, ...createDefaultTable() };
   return { id, type, source: "" };
 }
 
@@ -1046,6 +1469,9 @@ function getBlockText(block: ArticleBlock): string {
   if (block.type === "list") return block.items.join("\n");
   if (block.type === "image") return block.alt;
   if (block.type === "video") return block.url;
+  if (block.type === "table") {
+    return [block.headers.join(" | "), ...block.rows.map((row) => row.join(" | "))].join("\n");
+  }
   if (block.type === "group") {
     return block.children.map((child) => getGroupChildText(child)).join("\n");
   }
@@ -1069,6 +1495,9 @@ function getGroupChildText(block: GroupChildBlock): string {
   if (block.type === "list") return block.items.join("\n");
   if (block.type === "image") return block.alt;
   if (block.type === "video") return block.url;
+  if (block.type === "table") {
+    return [block.headers.join(" | "), ...block.rows.map((row) => row.join(" | "))].join("\n");
+  }
   return block.text;
 }
 
@@ -1080,6 +1509,7 @@ function semanticLabel(block: ArticleBlock): string {
   if (block.type === "quote") return "<blockquote>";
   if (block.type === "image") return "<figure><img>";
   if (block.type === "video") return "Video embed";
+  if (block.type === "table") return "<table>";
   if (block.type === "group") return "Mixed content";
   return "Markdown";
 }
@@ -1179,6 +1609,19 @@ export function StructuredArticleEditor({
       nextChild.alt = currentText;
     } else if (nextChild.type === "video") {
       nextChild.url = currentText;
+    } else if (nextChild.type === "table") {
+      const parsedTable = parseMarkdownTableAt(currentText.split(/\r?\n/), 0);
+      if (parsedTable) {
+        Object.assign(nextChild, parsedTable.table);
+      } else if (currentChild.type === "list") {
+        nextChild.headers = ["Item"];
+        nextChild.alignments = [null];
+        nextChild.rows = currentChild.items.map((item) => [item]);
+      } else if (currentText.trim()) {
+        nextChild.headers = ["Column 1", "Column 2"];
+        nextChild.alignments = [null, null];
+        nextChild.rows = [[currentText.trim(), ""]];
+      }
     }
     updateGroupChild(index, childIndex, nextChild);
   }
@@ -1638,8 +2081,9 @@ export function StructuredArticleEditor({
   }
 
   function changeBlockType(index: number, type: BlockType) {
-    const currentText = getBlockText(blocks[index]);
-    const nextBlock = createBlock(type, blocks[index].id);
+    const currentBlock = blocks[index];
+    const currentText = getBlockText(currentBlock);
+    const nextBlock = createBlock(type, currentBlock.id);
     if (nextBlock.type === "group") {
       nextBlock.children[0] = {
         ...nextBlock.children[0],
@@ -1660,10 +2104,32 @@ export function StructuredArticleEditor({
       nextBlock.alt = currentText;
     } else if (nextBlock.type === "video") {
       nextBlock.url = currentText;
+    } else if (nextBlock.type === "table") {
+      const parsedTable = parseMarkdownTableAt(currentText.split(/\r?\n/), 0);
+      if (parsedTable) {
+        Object.assign(nextBlock, parsedTable.table);
+      } else if (currentBlock.type === "list") {
+        nextBlock.headers = ["Item"];
+        nextBlock.alignments = [null];
+        nextBlock.rows = currentBlock.items.map((item) => [item]);
+      } else if (currentText.trim()) {
+        nextBlock.headers = ["Column 1", "Column 2"];
+        nextBlock.alignments = [null, null];
+        nextBlock.rows = [[currentText.trim(), ""]];
+      }
     } else {
-      nextBlock.source = currentText;
+      nextBlock.source =
+        currentBlock.type === "table" ? serializeBlock(currentBlock) : currentText;
     }
     updateBlock(index, nextBlock);
+  }
+
+  function insertTableAfter(index: number) {
+    const nextBlocks = [...blocks];
+    const insertionIndex = index + 1;
+    nextBlocks.splice(insertionIndex, 0, createBlock("table"));
+    commit(nextBlocks);
+    setFocusBlockIndex(insertionIndex);
   }
 
   function addBlock(type: BlockType) {
@@ -1819,6 +2285,7 @@ export function StructuredArticleEditor({
               <option value="quote">Quote</option>
               <option value="image">Image</option>
               <option value="video">Video embed</option>
+              <option value="table">Table</option>
               <option value="markdown">Markdown / embed</option>
               <option value="group">Mixed content</option>
             </select>
@@ -1853,6 +2320,7 @@ export function StructuredArticleEditor({
                         <option value="quote">Quote</option>
                         <option value="image">Image</option>
                         <option value="video">Video embed</option>
+                        <option value="table">Table</option>
                         <option value="markdown">Markdown / embed</option>
                         <option value="group">Mixed content</option>
                       </select>
@@ -1896,6 +2364,14 @@ export function StructuredArticleEditor({
                     </label>
                   )}
                   <div className="structured-block-actions">
+                    <button
+                      type="button"
+                      aria-label={`Insert table after block ${index + 1}`}
+                      title="Insert a table block right after this block"
+                      onClick={() => insertTableAfter(index)}
+                    >
+                      + Table
+                    </button>
                     <button
                       type="button"
                       aria-label={`Move block ${index + 1} up`}
@@ -1960,6 +2436,7 @@ export function StructuredArticleEditor({
                               <option value="quote">Quote</option>
                               <option value="image">Image</option>
                               <option value="video">Video embed</option>
+                              <option value="table">Table</option>
                             </select>
                           </label>
                           {child.type === "heading" && (
@@ -2395,26 +2872,66 @@ export function StructuredArticleEditor({
                             )}
                           </div>
                         )}
+                        {child.type === "table" && (
+                          <TableBlockEditor
+                            blockId={child.id}
+                            table={child}
+                            onChange={(nextTable) =>
+                              updateGroupChild(index, childIndex, {
+                                id: child.id,
+                                type: "table",
+                                ...nextTable,
+                              })
+                            }
+                            textAreaRefs={textAreaRefs}
+                            selectedTextByBlock={selectedTextByBlock}
+                            textStyleErrors={textStyleErrors}
+                            rememberBlockSelection={rememberBlockSelection}
+                            onApplyStyle={(cellKey, cellValue, style, onValueChange) =>
+                              applyInlineTextStyle(cellKey, cellValue, style, onValueChange)
+                            }
+                            onApplyLink={(cellKey, cellValue, link, onValueChange) =>
+                              applyInlineLink(cellKey, cellValue, link, onValueChange)
+                            }
+                            onValidateLinkSelection={validateInlineLinkSelection}
+                            onApplyAppearance={(cellKey, cellValue, appearance, onValueChange) =>
+                              applyInlineAppearance(cellKey, cellValue, appearance, onValueChange)
+                            }
+                            uploadedFonts={uploadedFonts}
+                            onUploadFont={onUploadFont}
+                            uploadingFont={uploadingFont}
+                          />
+                        )}
                       </div>
                     ))}
-                    <label className="structured-add-block">
-                      Add element
-                      <select
-                        value=""
-                        onChange={(event) => {
-                          const type = event.target.value as GroupChildBlock["type"];
-                          if (type) addGroupChild(index, type);
-                        }}
+                    <div className="structured-content-group-add-row">
+                      <label className="structured-add-block">
+                        Add element
+                        <select
+                          value=""
+                          onChange={(event) => {
+                            const type = event.target.value as GroupChildBlock["type"];
+                            if (type) addGroupChild(index, type);
+                          }}
+                        >
+                          <option value="">Choose element…</option>
+                          <option value="heading">Heading</option>
+                          <option value="paragraph">Paragraph</option>
+                          <option value="list">List</option>
+                          <option value="quote">Quote</option>
+                          <option value="image">Image</option>
+                          <option value="video">Video embed</option>
+                          <option value="table">Table</option>
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        className="kb-chip"
+                        onClick={() => addGroupChild(index, "table")}
                       >
-                        <option value="">Choose element…</option>
-                        <option value="heading">Heading</option>
-                        <option value="paragraph">Paragraph</option>
-                        <option value="list">List</option>
-                        <option value="quote">Quote</option>
-                        <option value="image">Image</option>
-                        <option value="video">Video embed</option>
-                      </select>
-                    </label>
+                        + Add table to block
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -2822,6 +3339,36 @@ export function StructuredArticleEditor({
                       </div>
                     )}
                   </div>
+                )}
+                {block.type === "table" && (
+                  <TableBlockEditor
+                    blockId={block.id}
+                    table={block}
+                    onChange={(nextTable) =>
+                      updateBlock(index, {
+                        id: block.id,
+                        type: "table",
+                        ...nextTable,
+                      })
+                    }
+                    textAreaRefs={textAreaRefs}
+                    selectedTextByBlock={selectedTextByBlock}
+                    textStyleErrors={textStyleErrors}
+                    rememberBlockSelection={rememberBlockSelection}
+                    onApplyStyle={(cellKey, cellValue, style, onValueChange) =>
+                      applyInlineTextStyle(cellKey, cellValue, style, onValueChange)
+                    }
+                    onApplyLink={(cellKey, cellValue, link, onValueChange) =>
+                      applyInlineLink(cellKey, cellValue, link, onValueChange)
+                    }
+                    onValidateLinkSelection={validateInlineLinkSelection}
+                    onApplyAppearance={(cellKey, cellValue, appearance, onValueChange) =>
+                      applyInlineAppearance(cellKey, cellValue, appearance, onValueChange)
+                    }
+                    uploadedFonts={uploadedFonts}
+                    onUploadFont={onUploadFont}
+                    uploadingFont={uploadingFont}
+                  />
                 )}
                 {block.type === "markdown" && (
                   <>
