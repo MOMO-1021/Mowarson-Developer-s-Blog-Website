@@ -1,12 +1,12 @@
 import { extractArticleText } from "@/lib/article-markdown-text";
-import { extractMarkdownTables } from "@/lib/article-tables";
+import { extractMarkdownTables, extractTableLinks } from "@/lib/article-tables";
 import { getPublishedGlossaryTerms } from "@/lib/glossary";
 import { getPublishedPosts } from "@/lib/posts";
 import { getSiteUrl, siteDescription, siteName } from "@/lib/seo";
 
 export const dynamic = "force-static";
 
-function formatTableSummary(markdown: string): string {
+function formatTableSummary(markdown: string, siteUrl: string): string {
   const tables = extractMarkdownTables(markdown);
   if (tables.length === 0) return "";
   const labels = tables.map(({ heading, table }, index) => {
@@ -14,7 +14,14 @@ function formatTableSummary(markdown: string): string {
       .map((header) => extractArticleText(header))
       .filter(Boolean)
       .join(" | ");
-    return heading ? `${heading} (${columns})` : `Table ${index + 1} (${columns})`;
+    const links = extractTableLinks(table)
+      .slice(0, 4)
+      .map((link) => {
+        const href = link.url.startsWith("/") ? `${siteUrl}${link.url}` : link.url;
+        return link.text ? `${link.text} (${href})` : href;
+      });
+    const baseLabel = heading ? `${heading} (${columns})` : `Table ${index + 1} (${columns})`;
+    return links.length > 0 ? `${baseLabel}; refs: ${links.join(", ")}` : baseLabel;
   });
   return ` [Data tables: ${labels.join("; ")}]`;
 }
@@ -28,13 +35,13 @@ export async function GET() {
   const articleLinks = posts
     .map(
       (post) =>
-        `- [${post.title}](${siteUrl}/articles/${post.slug}): ${post.excerpt.replace(/\s+/g, " ").trim()}${formatTableSummary(post.body)}`,
+        `- [${post.title}](${siteUrl}/articles/${post.slug}): ${post.excerpt.replace(/\s+/g, " ").trim()}${formatTableSummary(post.body, siteUrl)}`,
     )
     .join("\n");
   const glossaryLinks = glossaryTerms
     .map(
       (term) =>
-        `- [${term.term}](${siteUrl}/glossary/${term.slug}): ${term.description.replace(/\s+/g, " ").trim()}${formatTableSummary(term.body)}`,
+        `- [${term.term}](${siteUrl}/glossary/${term.slug}): ${term.description.replace(/\s+/g, " ").trim()}${formatTableSummary(term.body, siteUrl)}`,
     )
     .join("\n");
 

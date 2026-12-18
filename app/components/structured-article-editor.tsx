@@ -813,7 +813,7 @@ function TableBlockEditor({
     kind: "header",
     col: 0,
   });
-  const [formattingOpen, setFormattingOpen] = useState(false);
+  const [formattingOpen, setFormattingOpen] = useState(true);
 
   const safeActiveCell: ActiveTableCell =
     activeCell.kind === "header"
@@ -874,6 +874,15 @@ function TableBlockEditor({
       alignments: normalized.alignments.filter((_, idx) => idx !== colIndex),
       rows: normalized.rows.map((row) => row.filter((_, idx) => idx !== colIndex)),
     });
+    setActiveCell((current) => {
+      const nextCol =
+        current.col > colIndex
+          ? current.col - 1
+          : Math.min(current.col, normalized.headers.length - 2);
+      return current.kind === "header"
+        ? { kind: "header", col: Math.max(0, nextCol) }
+        : { ...current, col: Math.max(0, nextCol) };
+    });
   }
 
   function moveColumn(colIndex: number, offset: -1 | 1) {
@@ -888,6 +897,13 @@ function TableBlockEditor({
       headers: swap(normalized.headers),
       alignments: swap(normalized.alignments),
       rows: normalized.rows.map(swap),
+    });
+    setActiveCell((current) => {
+      const nextCol =
+        current.col === colIndex ? target : current.col === target ? colIndex : current.col;
+      return current.kind === "header"
+        ? { kind: "header", col: nextCol }
+        : { ...current, col: nextCol };
     });
   }
 
@@ -913,6 +929,14 @@ function TableBlockEditor({
       ...normalized,
       rows: normalized.rows.filter((_, idx) => idx !== rowIndex),
     });
+    setActiveCell((current) => {
+      if (current.kind !== "cell") return current;
+      const nextRow =
+        current.row > rowIndex
+          ? current.row - 1
+          : Math.min(current.row, normalized.rows.length - 2);
+      return { ...current, row: Math.max(0, nextRow) };
+    });
   }
 
   function moveRow(rowIndex: number, offset: -1 | 1) {
@@ -923,6 +947,12 @@ function TableBlockEditor({
     onChange({
       ...normalized,
       rows: nextRows,
+    });
+    setActiveCell((current) => {
+      if (current.kind !== "cell") return current;
+      const nextRow =
+        current.row === rowIndex ? target : current.row === target ? rowIndex : current.row;
+      return { ...current, row: nextRow };
     });
   }
 
@@ -942,7 +972,7 @@ function TableBlockEditor({
             aria-expanded={formattingOpen}
             onClick={() => setFormattingOpen((open) => !open)}
           >
-            {formattingOpen ? "Hide cell formatting" : "Format selected cell"}
+            {formattingOpen ? "Hide text & link formatting" : "Show text & link formatting"}
           </button>
         </div>
         <span className="structured-table-meta">
@@ -995,8 +1025,13 @@ function TableBlockEditor({
               {normalized.headers.map((header, colIndex) => {
                 const cellKey = `${blockId}:h:${colIndex}`;
                 const alignValue = normalized.alignments[colIndex] ?? "left";
+                const isActiveCell =
+                  safeActiveCell.kind === "header" && safeActiveCell.col === colIndex;
                 return (
-                  <th key={`header-${colIndex}`}>
+                  <th
+                    key={`header-${colIndex}`}
+                    className={isActiveCell ? "is-active-cell" : undefined}
+                  >
                     <div className="structured-table-col-head">
                       <select
                         aria-label={`Column ${colIndex + 1} alignment`}
@@ -1049,7 +1084,10 @@ function TableBlockEditor({
                       aria-label={`Column ${colIndex + 1} header`}
                       placeholder={`Header ${colIndex + 1}`}
                       value={header}
-                      onFocus={() => setActiveCell({ kind: "header", col: colIndex })}
+                      onFocus={(event) => {
+                        setActiveCell({ kind: "header", col: colIndex });
+                        rememberBlockSelection(cellKey, header, event.currentTarget);
+                      }}
                       onSelect={(event) => {
                         setActiveCell({ kind: "header", col: colIndex });
                         rememberBlockSelection(cellKey, header, event.currentTarget);
@@ -1080,8 +1118,15 @@ function TableBlockEditor({
               <tr key={`row-${rowIndex}`}>
                 {row.map((cell, colIndex) => {
                   const cellKey = `${blockId}:r:${rowIndex}:${colIndex}`;
+                  const isActiveCell =
+                    safeActiveCell.kind === "cell" &&
+                    safeActiveCell.row === rowIndex &&
+                    safeActiveCell.col === colIndex;
                   return (
-                    <td key={`cell-${rowIndex}-${colIndex}`}>
+                    <td
+                      key={`cell-${rowIndex}-${colIndex}`}
+                      className={isActiveCell ? "is-active-cell" : undefined}
+                    >
                       <textarea
                         ref={(element) => {
                           if (element) textAreaRefs.current.set(cellKey, element);
@@ -1091,9 +1136,10 @@ function TableBlockEditor({
                         aria-label={`Row ${rowIndex + 1}, column ${colIndex + 1}`}
                         placeholder="Enter data…"
                         value={cell}
-                        onFocus={() =>
-                          setActiveCell({ kind: "cell", row: rowIndex, col: colIndex })
-                        }
+                        onFocus={(event) => {
+                          setActiveCell({ kind: "cell", row: rowIndex, col: colIndex });
+                          rememberBlockSelection(cellKey, cell, event.currentTarget);
+                        }}
                         onSelect={(event) => {
                           setActiveCell({ kind: "cell", row: rowIndex, col: colIndex });
                           rememberBlockSelection(cellKey, cell, event.currentTarget);
@@ -1722,9 +1768,12 @@ export function StructuredArticleEditor({
       return;
     }
 
-    const destination = link.url.trim().replace(/\s/g, "%20").replace(/[()]/g, (char) =>
-      char === "(" ? "%28" : "%29",
-    );
+    const destination = link.url
+      .trim()
+      .replace(/\s/g, "%20")
+      .replace(/[()|]/g, (char) =>
+        char === "(" ? "%28" : char === ")" ? "%29" : "%7C",
+      );
     const scheme = destination.match(/^([a-z][a-z\d+.-]*):/i)?.[1]?.toLowerCase();
     if (!destination || (scheme && !["http", "https", "mailto", "tel"].includes(scheme))) {
       setTextStyleErrors((current) => ({
@@ -1760,16 +1809,31 @@ export function StructuredArticleEditor({
     if (existingDirective && !/\bleftBar="true"/.test(existingDirective.attributes)) {
       const before = value.slice(existingDirective.contentStart, selectionStart);
       const after = value.slice(selectionEnd, existingDirective.contentEnd);
-      const preservedBefore = before
-        ? `:text[${before}]{${existingDirective.attributes}}`
-        : "";
-      const preservedAfter = after
-        ? `:text[${after}]{${existingDirective.attributes}}`
-        : "";
-      replaceStart = existingDirective.start;
-      replaceEnd = existingDirective.end;
-      replacement = `${preservedBefore}${linkedText}${preservedAfter}`;
-      linkedStart = replaceStart + preservedBefore.length;
+      const outerLinkSuffix =
+        !before &&
+        !after &&
+        existingDirective.start > 0 &&
+        value[existingDirective.start - 1] === "["
+          ? value.slice(existingDirective.end).match(/^\]\((?:\\.|[^)\r\n])+\)/)
+          : null;
+
+      if (outerLinkSuffix) {
+        replaceStart = existingDirective.start - 1;
+        replaceEnd = existingDirective.end + outerLinkSuffix[0].length;
+        replacement = linkedText;
+        linkedStart = replaceStart;
+      } else {
+        const preservedBefore = before
+          ? `:text[${before}]{${existingDirective.attributes}}`
+          : "";
+        const preservedAfter = after
+          ? `:text[${after}]{${existingDirective.attributes}}`
+          : "";
+        replaceStart = existingDirective.start;
+        replaceEnd = existingDirective.end;
+        replacement = `${preservedBefore}${linkedText}${preservedAfter}`;
+        linkedStart = replaceStart + preservedBefore.length;
+      }
     }
     const nextValue =
       value.slice(0, replaceStart) + replacement + value.slice(replaceEnd);

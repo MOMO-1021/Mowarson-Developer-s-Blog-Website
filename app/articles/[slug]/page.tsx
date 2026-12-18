@@ -19,7 +19,7 @@ import {
   getPublishedPosts,
 } from "@/lib/posts";
 import { createArticleSchema, createBreadcrumbSchema, getSiteUrl, siteName } from "@/lib/seo";
-import { extractMarkdownTables } from "@/lib/article-tables";
+import { extractMarkdownTables, extractTableLinks } from "@/lib/article-tables";
 import { extractArticleText } from "@/lib/article-markdown-text";
 
 interface ArticlePageProps {
@@ -56,10 +56,16 @@ export async function generateMetadata({
   const mentionedTermNames = glossaryTerms
     .filter((term) => referencedSlugs.has(term.slug))
     .map((term) => term.term);
-  const tableHeaderKeywords = extractMarkdownTables(post.body)
+  const extractedTables = extractMarkdownTables(post.body);
+  const tableHeaderKeywords = extractedTables
     .flatMap(({ table }) => table.headers.map((header) => extractArticleText(header)))
     .filter(Boolean)
     .slice(0, 8);
+  const genericLinkLabels = new Set(["here", "link", "source", "click here", "read more", "learn more"]);
+  const tableLinkKeywords = extractedTables
+    .flatMap(({ table }) => extractTableLinks(table).map((link) => link.text.trim()))
+    .filter((label) => label.length >= 3 && !genericLinkLabels.has(label.toLowerCase()))
+    .slice(0, 6);
   const keywords = Array.from(
     new Set([
       categoryLabel,
@@ -67,6 +73,7 @@ export async function generateMetadata({
       ...(post.series ? [post.series] : []),
       ...mentionedTermNames,
       ...tableHeaderKeywords,
+      ...tableLinkKeywords,
       "North-East India",
       "North-East Indian Business Founders",
       "SEO-Optimized Website",

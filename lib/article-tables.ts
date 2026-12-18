@@ -13,6 +13,11 @@ export interface ExtractedMarkdownTable {
   table: ArticleTableData;
 }
 
+export interface TableLinkReference {
+  text: string;
+  url: string;
+}
+
 function unescapeTableCell(cell: string): string {
   return cell.trim().replace(/\\\|/g, "|");
 }
@@ -233,4 +238,98 @@ export function extractMarkdownTables(markdown: string): ExtractedMarkdownTable[
   }
 
   return extracted;
+}
+
+function extractMarkdownLinksFromCell(cell: string): TableLinkReference[] {
+  const links: TableLinkReference[] = [];
+  let index = 0;
+
+  while (index < cell.length) {
+    if (cell[index] === "\\") {
+      index += 2;
+      continue;
+    }
+    if (cell[index] !== "[" || (index > 0 && cell[index - 1] === "!")) {
+      index += 1;
+      continue;
+    }
+
+    let depth = 1;
+    let labelEnd = -1;
+    for (let cursor = index + 1; cursor < cell.length; cursor += 1) {
+      if (cell[cursor] === "\\") {
+        cursor += 1;
+        continue;
+      }
+      if (cell[cursor] === "[") depth += 1;
+      else if (cell[cursor] === "]") {
+        depth -= 1;
+        if (depth === 0) {
+          labelEnd = cursor;
+          break;
+        }
+      }
+    }
+
+    if (labelEnd < 0 || cell[labelEnd + 1] !== "(") {
+      index += 1;
+      continue;
+    }
+
+    let parenDepth = 1;
+    let urlEnd = -1;
+    for (let cursor = labelEnd + 2; cursor < cell.length; cursor += 1) {
+      const char = cell[cursor];
+      if (char === "\\") {
+        cursor += 1;
+        continue;
+      }
+      if (char === "\r" || char === "\n") break;
+      if (char === "(") parenDepth += 1;
+      else if (char === ")") {
+        parenDepth -= 1;
+        if (parenDepth === 0) {
+          urlEnd = cursor;
+          break;
+        }
+      }
+    }
+
+    if (urlEnd < 0) {
+      index += 1;
+      continue;
+    }
+
+    const rawLabel = cell.slice(index + 1, labelEnd);
+    const rawTarget = cell.slice(labelEnd + 2, urlEnd).trim();
+    const rawUrl = rawTarget.replace(/\s+"(?:\\.|[^"\\])*"$/, "").trim();
+    if (/^(?:https?:\/\/|\/(?!\/)|mailto:|tel:|#)/i.test(rawUrl)) {
+      links.push({
+        text: extractArticleText(rawLabel),
+        url: rawUrl,
+      });
+    }
+    index = urlEnd + 1;
+  }
+
+  return links;
+}
+
+/**
+ * Extracts unique Markdown links (including styled `:text[...]` links) from table headers and cells.
+ */
+export function extractTableLinks(table: ArticleTableData): TableLinkReference[] {
+  const seen = new Set<string>();
+  const links: TableLinkReference[] = [];
+  const allCells = [...table.headers, ...table.rows.flat()];
+
+  for (const cell of allCells) {
+    for (const link of extractMarkdownLinksFromCell(cell)) {
+      if (seen.has(link.url)) continue;
+      seen.add(link.url);
+      links.push(link);
+    }
+  }
+
+  return links;
 }

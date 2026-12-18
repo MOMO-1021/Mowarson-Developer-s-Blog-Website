@@ -2597,6 +2597,15 @@
   box-shadow: 0 0 0 3px #2563eb14;
 }
 
+.structured-table-grid th.is-active-cell,
+.structured-table-grid td.is-active-cell {
+  background: #f0f7ff;
+}
+
+.structured-table-grid .is-active-cell textarea {
+  border-color: #93b4fb;
+}
+
 .structured-editor-empty {
   margin: 0;
   padding: 24px;

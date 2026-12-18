@@ -6,7 +6,10 @@ import "../../styles/glossary.css";
 import { ArticleMarkdown } from "@/app/components/article-markdown";
 import { SiteFooter } from "@/app/components/site-footer";
 import { SiteHeader } from "@/app/components/site-header";
+import { extractArticleText } from "@/lib/article-markdown-text";
+import { extractMarkdownTables, extractTableLinks } from "@/lib/article-tables";
 import {
+  extractReferencedGlossarySlugs,
   getPublishedGlossaryTerm,
   getPublishedGlossaryTerms,
 } from "@/lib/glossary";
@@ -26,46 +29,89 @@ export async function generateMetadata({
 }: GlossaryTermPageProps): Promise<Metadata> {
   const { slug } = await params;
   const term = await getPublishedGlossaryTerm(slug);
-  return term
-    ? {
-        title: `${term.term} meaning`,
-        description: term.description,
-        keywords: [
-          term.term,
-          "SEO Glossary",
-          "Technical Glossary",
-          "North-East India",
-          "Mowarson Developer",
-        ],
-        alternates: {
-          canonical: `${getSiteUrl()}/glossary/${term.slug}`,
+  if (!term) {
+    return { title: "Glossary term not found" };
+  }
+
+  const allTerms = await getPublishedGlossaryTerms();
+  const referencedSlugs = new Set(extractReferencedGlossarySlugs(term.body));
+  const relatedTermNames = allTerms
+    .filter((entry) => entry.slug !== term.slug && referencedSlugs.has(entry.slug))
+    .map((entry) => entry.term);
+  const extractedTables = extractMarkdownTables(term.body);
+  const tableHeaderKeywords = extractedTables
+    .flatMap(({ table }) => table.headers.map((header) => extractArticleText(header)))
+    .filter(Boolean)
+    .slice(0, 8);
+  const genericLinkLabels = new Set(["here", "link", "source", "click here", "read more", "learn more"]);
+  const tableLinkKeywords = extractedTables
+    .flatMap(({ table }) => extractTableLinks(table).map((link) => link.text.trim()))
+    .filter((label) => label.length >= 3 && !genericLinkLabels.has(label.toLowerCase()))
+    .slice(0, 6);
+  const keywords = Array.from(
+    new Set([
+      term.term,
+      ...relatedTermNames,
+      ...tableHeaderKeywords,
+      ...tableLinkKeywords,
+      "SEO Glossary",
+      "Technical Glossary",
+      "North-East India",
+      "Mowarson Developer",
+    ]),
+  );
+
+  return {
+    title: `${term.term} meaning`,
+    description: term.description,
+    keywords,
+    authors: [
+      {
+        name: "Mowarson Developer",
+        url: "https://mowarsondeveloper.netlify.app/about.html",
+      },
+    ],
+    alternates: {
+      canonical: `${getSiteUrl()}/glossary/${term.slug}`,
+    },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+        "max-video-preview": -1,
+      },
+    },
+    openGraph: {
+      type: "article",
+      locale: "en_IN",
+      siteName,
+      title: `${term.term} meaning`,
+      description: term.description,
+      url: `${getSiteUrl()}/glossary/${term.slug}`,
+      publishedTime: term.updated,
+      modifiedTime: term.updated,
+      tags: keywords,
+      authors: ["Mowarson Developer"],
+      images: [
+        {
+          url: `${getSiteUrl()}/assets/mowarson.jpg`,
+          alt: `${term.term} — Mowarson Developer Glossary`,
         },
-        openGraph: {
-          type: "article",
-          locale: "en_IN",
-          siteName,
-          title: `${term.term} meaning`,
-          description: term.description,
-          url: `${getSiteUrl()}/glossary/${term.slug}`,
-          publishedTime: term.updated,
-          modifiedTime: term.updated,
-          images: [
-            {
-              url: `${getSiteUrl()}/assets/mowarson.jpg`,
-              alt: `${term.term} — Mowarson Developer Glossary`,
-            },
-          ],
-        },
-        twitter: {
-          card: "summary_large_image",
-          site: "@MowarsonDev",
-          creator: "@MowarsonDev",
-          title: `${term.term} meaning`,
-          description: term.description,
-          images: [`${getSiteUrl()}/assets/mowarson.jpg`],
-        },
-      }
-    : { title: "Glossary term not found" };
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      site: "@MowarsonDev",
+      creator: "@MowarsonDev",
+      title: `${term.term} meaning`,
+      description: term.description,
+      images: [`${getSiteUrl()}/assets/mowarson.jpg`],
+    },
+  };
 }
 
 export default async function GlossaryTermPage({ params }: GlossaryTermPageProps) {

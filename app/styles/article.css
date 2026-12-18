@@ -1102,3 +1102,8 @@
 .post-content tbody tr:hover td {
   background: #f8fafc;
 }
+
+.post-content th .article-text-left-bar,
+.post-content td .article-text-left-bar {
+  margin: 4px 0;
+}

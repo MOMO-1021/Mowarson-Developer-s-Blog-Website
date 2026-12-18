@@ -1,7 +1,7 @@
 import type { BlogPost } from "@/lib/posts";
 import type { GlossaryTerm } from "@/lib/glossary";
 import { extractArticleText } from "@/lib/article-markdown-text";
-import { extractMarkdownTables } from "@/lib/article-tables";
+import { extractMarkdownTables, extractTableLinks } from "@/lib/article-tables";
 import { CATEGORY_META, FORMAT_LABELS, postCategories } from "@/lib/blog-taxonomy";
 
 const defaultSiteUrl =
@@ -21,7 +21,19 @@ function articleWordCount(post: BlogPost): number {
   return extractArticleText(post.body).split(/\s+/).filter(Boolean).length;
 }
 
+function resolveSeoUrl(url: string, siteUrl: string): string | null {
+  if (url.startsWith("/") && !url.startsWith("//")) {
+    return `${siteUrl}${url}`;
+  }
+  if (/^https?:\/\//i.test(url)) {
+    return url;
+  }
+  return null;
+}
+
 function buildTableSchemaParts(markdown: string, pageUrl: string) {
+  const siteUrl = getSiteUrl();
+
   return extractMarkdownTables(markdown).map(({ heading, table }, index) => {
     const cleanHeaders = table.headers
       .map((header) => extractArticleText(header))
@@ -31,6 +43,41 @@ function buildTableSchemaParts(markdown: string, pageUrl: string) {
       : `Data Table ${index + 1}`;
     const columnSummary =
       cleanHeaders.length > 0 ? cleanHeaders.join(", ") : `${table.headers.length} columns`;
+
+    const tableLinks = extractTableLinks(table);
+    const mentions: Array<Record<string, unknown>> = [];
+    const citations: Array<{ "@type": "CreativeWork"; name: string; url: string }> = [];
+
+    for (const link of tableLinks) {
+      const resolvedUrl = resolveSeoUrl(link.url, siteUrl);
+      if (!resolvedUrl) continue;
+      const glossaryMatch = resolvedUrl.match(
+        new RegExp(`^${siteUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/glossary/([a-z0-9]+(?:-[a-z0-9]+)*)(?:[?#].*)?$`, "i"),
+      );
+      if (glossaryMatch) {
+        const slug = glossaryMatch[1].toLowerCase();
+        mentions.push({
+          "@type": "DefinedTerm",
+          "@id": `${glossaryUrl(slug)}#term`,
+          name: link.text || slug,
+          url: glossaryUrl(slug),
+        });
+      } else {
+        mentions.push({
+          "@type": "WebPage",
+          name: link.text || resolvedUrl,
+          url: resolvedUrl,
+        });
+      }
+
+      if (!resolvedUrl.startsWith(siteUrl)) {
+        citations.push({
+          "@type": "CreativeWork",
+          name: link.text || resolvedUrl,
+          url: resolvedUrl,
+        });
+      }
+    }
 
     return {
       "@type": "Table",
@@ -46,6 +93,8 @@ function buildTableSchemaParts(markdown: string, pageUrl: string) {
             })),
           }
         : {}),
+      ...(mentions.length > 0 ? { mentions } : {}),
+      ...(citations.length > 0 ? { citation: citations } : {}),
     };
   });
 }
@@ -217,9 +266,21 @@ export function createArticleSchema(
   mentionedTerms: GlossaryTerm[] = [],
 ) {
   const url = articleUrl(post.slug);
+  const siteUrl = getSiteUrl();
   const categoryLabel = CATEGORY_META[post.category].label;
   const formatLabel = post.format ? FORMAT_LABELS[post.format] : undefined;
   const tableParts = buildTableSchemaParts(post.body, url);
+  const seenCitations = new Set<string>();
+  const tableCitations = extractMarkdownTables(post.body)
+    .flatMap(({ table }) => extractTableLinks(table))
+    .flatMap((link) => {
+      const resolvedUrl = resolveSeoUrl(link.url, siteUrl);
+      if (!resolvedUrl || resolvedUrl.startsWith(siteUrl) || seenCitations.has(resolvedUrl)) {
+        return [];
+      }
+      seenCitations.add(resolvedUrl);
+      return [{ "@type": "CreativeWork" as const, name: link.text || resolvedUrl, url: resolvedUrl }];
+    });
   const keywords = Array.from(
     new Set([
       categoryLabel,
@@ -261,6 +322,7 @@ export function createArticleSchema(
     timeRequired: `PT${post.readingTime}M`,
     wordCount: articleWordCount(post),
     ...(tableParts.length > 0 ? { hasPart: tableParts } : {}),
+    ...(tableCitations.length > 0 ? { citation: tableCitations } : {}),
     ...(mentionedTerms.length > 0
       ? {
           mentions: mentionedTerms.map((term) => ({
