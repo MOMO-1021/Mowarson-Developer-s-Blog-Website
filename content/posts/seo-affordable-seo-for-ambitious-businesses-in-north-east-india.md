@@ -85,5 +85,5 @@ You can hire a local freelancer, a regional agency, or a metro agency. Ask each 
 - Have you worked with local or regional businesses like mine?
 - How do you report results, and can I keep access to my accounts?
 - What is the minimum contract, and how do I exit?
-- 
-- Red flags include guaranteed rankings, secret methods, and refusing to share reports. If a provider promises page one within weeks for competitive terms, walk away.
+
+Red flags include guaranteed rankings, secret methods, and refusing to share reports. If a provider promises page one within weeks for competitive terms, walk away.
